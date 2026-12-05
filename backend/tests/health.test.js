@@ -30,6 +30,24 @@ describe('Socle API', () => {
     const res = await request(app).get('/api/health');
     expect(res.headers['x-powered-by']).toBeUndefined();
     expect(res.headers['x-content-type-options']).toBe('nosniff');
-    expect(res.headers['content-security-policy']).toBeDefined();
+    expect(res.headers['content-security-policy']).toMatch(/connect-src[^;]*wss:/);
+  });
+
+  it('sert le frontend compilé et les routes SPA en mode production', async () => {
+    const prodApp = createApp({ serveFrontend: true });
+    const home = await request(prodApp).get('/');
+    expect(home.status).toBe(200);
+    expect(home.headers['content-type']).toMatch(/text\/html/);
+    expect(home.text).toContain('<title>SAMSI</title>');
+
+    // Route profonde React Router -> renvoie index.html
+    const deepRoute = await request(prodApp).get('/salons/test-id');
+    expect(deepRoute.status).toBe(200);
+    expect(deepRoute.text).toContain('<title>SAMSI</title>');
+
+    // Les routes /api inconnues renvoient toujours 404 JSON
+    const apiMissing = await request(prodApp).get('/api/inconnue');
+    expect(apiMissing.status).toBe(404);
+    expect(apiMissing.body.error).toMatch(/Route introuvable/);
   });
 });

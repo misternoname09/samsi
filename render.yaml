@@ -26,8 +26,6 @@ services:
         generateValue: true
       - key: JWT_EXPIRES_IN
         value: 7d
-      - key: CLIENT_ORIGIN
-        sync: false
       - key: STORAGE_DRIVER
         value: disk
       - key: UPLOAD_DIR

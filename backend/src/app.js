@@ -18,12 +18,21 @@ import { errorHandler, notFound } from './middleware/errors.js';
 
 const frontendDist = fileURLToPath(new URL('../../frontend/dist', import.meta.url));
 
-export function createApp() {
+export function createApp({ serveFrontend = config.isProd } = {}) {
   const app = express();
 
   app.disable('x-powered-by');
   app.set('trust proxy', 1); // Render / Railway sont derrière un proxy
-  app.use(helmet());
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        directives: {
+          ...helmet.contentSecurityPolicy.getDefaultDirectives(),
+          'connect-src': ["'self'", 'ws:', 'wss:'],
+        },
+      },
+    }),
+  );
   app.use(cors({ origin: config.clientOrigin }));
   app.use(express.json({ limit: '100kb' }));
 
@@ -43,7 +52,7 @@ export function createApp() {
   app.use('/api', api);
 
   // --- Frontend compilé (production : un seul service sert tout) ---
-  if (config.isProd && existsSync(frontendDist)) {
+  if (serveFrontend && existsSync(frontendDist)) {
     app.use(express.static(frontendDist, { index: false, maxAge: '1h' }));
     app.use((req, res, next) => {
       if (req.method !== 'GET' || req.path.startsWith('/socket.io')) return next();

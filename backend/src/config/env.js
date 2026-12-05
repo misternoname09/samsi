@@ -11,6 +11,8 @@ const schema = z.object({
   PORT: z.coerce.number().int().positive().default(4000),
   DATABASE_URL: z.string().min(1, 'DATABASE_URL est obligatoire'),
   CLIENT_ORIGIN: z.string().default('http://localhost:5173'),
+  RENDER_EXTERNAL_URL: z.string().optional(),
+  RAILWAY_PUBLIC_DOMAIN: z.string().optional(),
   JWT_SECRET: z.string().min(32, 'JWT_SECRET doit contenir au moins 32 caractères'),
   JWT_EXPIRES_IN: z.string().default('7d'),
   STORAGE_DRIVER: z.enum(['disk', 's3']).default('disk'),
@@ -32,13 +34,25 @@ if (!parsed.success) {
 
 const env = parsed.data;
 
+const origins = new Set(
+  env.CLIENT_ORIGIN.split(',')
+    .map((o) => o.trim().replace(/\/+$/, ''))
+    .filter(Boolean),
+);
+if (env.RENDER_EXTERNAL_URL) {
+  origins.add(env.RENDER_EXTERNAL_URL.trim().replace(/\/+$/, ''));
+}
+if (env.RAILWAY_PUBLIC_DOMAIN) {
+  origins.add(`https://${env.RAILWAY_PUBLIC_DOMAIN.trim().replace(/^https?:\/\//, '').replace(/\/+$/, '')}`);
+}
+
 export const config = Object.freeze({
   env: env.NODE_ENV,
   isProd: env.NODE_ENV === 'production',
   isTest: env.NODE_ENV === 'test',
   port: env.PORT,
   databaseUrl: env.DATABASE_URL,
-  clientOrigin: env.CLIENT_ORIGIN.split(',').map((o) => o.trim()),
+  clientOrigin: [...origins],
   jwt: { secret: env.JWT_SECRET, expiresIn: env.JWT_EXPIRES_IN },
   storage: {
     driver: env.STORAGE_DRIVER,
