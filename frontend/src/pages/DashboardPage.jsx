@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth.js';
 import { useUnreadDms } from '../hooks/useUnreadDms.js';
+import { useOnlineUsers } from '../hooks/useOnlineUsers.js';
 import { api } from '../lib/api.js';
 import { socket } from '../lib/socket.js';
 import { getRoleMeta } from '../lib/roles.js';
@@ -62,6 +63,7 @@ function getGreeting() {
 export default function DashboardPage() {
   const { user } = useAuth();
   const unreadDms = useUnreadDms(user.id);
+  const onlineIds = useOnlineUsers();
   const roleMeta = getRoleMeta(user.role);
   const isAdmin = user.role === 'ADMIN';
 
@@ -487,6 +489,12 @@ export default function DashboardPage() {
                 <Users className="h-4 w-4" aria-hidden="true" />
               </span>
               Membres de la classe ({membres.length})
+              {onlineIds.size > 0 && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-200/80 dark:bg-emerald-950/60 dark:text-emerald-300 dark:ring-emerald-800/70">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                  {onlineIds.size} en ligne
+                </span>
+              )}
             </h2>
             {isAdmin && (
               <button
@@ -519,7 +527,7 @@ export default function DashboardPage() {
                   className="group flex items-center justify-between gap-2.5 rounded-2xl border border-slate-200/80 bg-slate-50/50 p-3 transition hover:border-indigo-200 hover:bg-white dark:border-slate-800/90 dark:bg-slate-950/40 dark:hover:border-indigo-900 dark:hover:bg-slate-900"
                 >
                   <div className="flex min-w-0 items-center gap-3">
-                    <Avatar nom={m.nom} size="md" />
+                    <Avatar nom={m.nom} online={onlineIds.has(m.id)} size="md" />
                     <div className="min-w-0">
                       <p className="truncate text-sm font-semibold">
                         {m.nom} {isMe && <span className="text-xs font-normal text-slate-400">(vous)</span>}

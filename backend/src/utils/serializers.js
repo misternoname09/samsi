@@ -47,6 +47,22 @@ function serializeAuthorForViewer(auteur, anonyme, viewer) {
   return auteur ? { id: auteur.id, nom: auteur.nom, role: auteur.role } : { id: null, nom: 'Utilisateur supprimé', role: null };
 }
 
+export function serializeReactions(reactions = [], viewer = null) {
+  const byEmoji = new Map();
+  for (const r of reactions) {
+    let group = byEmoji.get(r.emoji);
+    if (!group) {
+      group = { emoji: r.emoji, count: 0, userIds: [], auteurs: [], parMoi: false };
+      byEmoji.set(r.emoji, group);
+    }
+    group.count += 1;
+    group.userIds.push(r.userId);
+    if (r.user?.nom) group.auteurs.push(r.user.nom);
+    if (viewer?.id && r.userId === viewer.id) group.parMoi = true;
+  }
+  return [...byEmoji.values()];
+}
+
 /**
  * Sérialise un message (salon ou MP) en respectant strictement l'anonymat :
  * - Pour un étudiant ou un délégué, un message anonyme ne contient jamais l'identifiant
@@ -84,6 +100,7 @@ export function serializeMessage(message, viewer) {
       type: f.type,
       createdAt: f.createdAt,
     })),
+    reactions: serializeReactions(message.reactions ?? [], viewer),
     luAt: message.luAt ?? null,
     createdAt: message.createdAt,
   };

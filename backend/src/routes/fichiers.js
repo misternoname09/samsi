@@ -9,6 +9,7 @@ import { AppError } from '../utils/AppError.js';
 import { storage } from '../storage/index.js';
 import { validateUploadedFile } from '../storage/validation.js';
 import { assertSalonAccess, emitSalonMessage, MESSAGE_INCLUDE } from '../services/messages.js';
+import { assertPeerInSameClass, countUnreadDirectMessages } from '../services/directMessages.js';
 import { serializeMessage } from '../utils/serializers.js';
 
 const router = Router();
@@ -25,7 +26,7 @@ const upload = multer({
 const FICHIER_INCLUDE = {
   auteur: { select: { id: true, nom: true, role: true } },
   salon: { select: { id: true, nom: true, type: true, classeId: true } },
-  message: { select: { id: true, anonyme: true } },
+  message: { select: { id: true, anonyme: true, auteurId: true, destinataireId: true } },
 };
 
 function serializeFichier(fichier, viewer) {
@@ -39,7 +40,7 @@ function serializeFichier(fichier, viewer) {
     nom: fichier.nom,
     taille: fichier.taille,
     type: fichier.type,
-    salonId: fichier.salonId,
+    salonId: fichier.salonId ?? null,
     salon: fichier.salon
       ? { id: fichier.salon.id, nom: fichier.salon.nom, type: fichier.salon.type }
       : null,
@@ -62,9 +63,15 @@ async function preCheckSalonAccess(req, _res, next) {
   next();
 }
 
+async function preCheckPeerAccess(req, _res, next) {
+  await assertPeerInSameClass(req.params.peerId, req.user);
+  next();
+}
+
 /**
  * GET /api/fichiers?salonId=...
- * Liste les fichiers partagés dans la classe (ou dans un salon précis).
+ * Liste uniquement les fichiers partagés dans les salons de la classe
+ * (n'expose jamais les pièces jointes de messages privés).
  */
 router.get('/', async (req, res) => {
   const { salonId } = req.query;
@@ -75,6 +82,7 @@ router.get('/', async (req, res) => {
 
   const fichiers = await prisma.fichier.findMany({
     where: {
+      salonId: { not: null },
       salon: { classeId: req.user.classeId },
       ...(typeof salonId === 'string' && salonId.trim() ? { salonId: salonId.trim() } : {}),
     },
@@ -90,7 +98,6 @@ router.get('/', async (req, res) => {
 /**
  * POST /api/fichiers/salon/:salonId
  * Envoie un fichier dans un salon (max 20 Mo, PDF / Word / PowerPoint / images).
- * Crée un message associé dans le salon afin que le fichier apparaisse dans le fil en temps réel.
  */
 router.post('/salon/:salonId', preCheckSalonAccess, upload.single('fichier'), async (req, res) => {
   const salonId = req.params.salonId;
@@ -142,7 +149,6 @@ router.post('/salon/:salonId', preCheckSalonAccess, upload.single('fichier'), as
       return { fichier, message: fullMessage };
     });
   } catch (err) {
-    // Nettoie le fichier stocké si la transaction base de données échoue
     await storage.delete(storageKey).catch(() => {});
     throw err;
   }
@@ -174,20 +180,128 @@ router.post('/salon/:salonId', preCheckSalonAccess, upload.single('fichier'), as
 });
 
 /**
+ * POST /api/fichiers/mp/:peerId
+ * Envoie une photo ou un fichier dans une conversation privée 1-à-1 (20 Mo max).
+ * Strictement réservé aux deux participants (n'apparaît jamais dans les fichiers publics).
+ */
+router.post('/mp/:peerId', preCheckPeerAccess, upload.single('fichier'), async (req, res) => {
+  const peerId = req.params.peerId;
+  const { safeName, extension, mimeType } = validateUploadedFile(req.file, config.storage.maxFileSize);
+
+  const rawTexte = typeof req.body?.texte === 'string' ? req.body.texte.trim() : '';
+  if (rawTexte.length > 4000) {
+    throw AppError.badRequest('Le commentaire ne peut pas dépasser 4 000 caractères.');
+  }
+
+  const parentId = typeof req.body?.parentId === 'string' && req.body.parentId.trim() ? req.body.parentId.trim() : null;
+  if (parentId) {
+    const parent = await prisma.message.findUnique({
+      where: { id: parentId },
+      select: { id: true, salonId: true, auteurId: true, destinataireId: true },
+    });
+    const validParent =
+      parent &&
+      parent.salonId === null &&
+      ((parent.auteurId === req.user.id && parent.destinataireId === peerId) ||
+        (parent.auteurId === peerId && parent.destinataireId === req.user.id));
+    if (!validParent) {
+      throw AppError.badRequest('Le message auquel vous répondez ne fait pas partie de cette conversation.');
+    }
+  }
+
+  const pairKey = [req.user.id, peerId].sort().join('_');
+  const storageKey = `mp/${pairKey}/${randomUUID()}${extension}`;
+  await storage.save({
+    key: storageKey,
+    buffer: req.file.buffer,
+    contentType: mimeType,
+  });
+
+  let created;
+  try {
+    created = await prisma.$transaction(async (tx) => {
+      const message = await tx.message.create({
+        data: {
+          auteurId: req.user.id,
+          destinataireId: peerId,
+          salonId: null,
+          texte: rawTexte || `Fichier partagé : ${safeName}`,
+          parentId,
+          anonyme: false,
+          luAt: null,
+        },
+      });
+
+      const fichier = await tx.fichier.create({
+        data: {
+          nom: safeName,
+          taille: req.file.size,
+          type: mimeType,
+          auteurId: req.user.id,
+          salonId: null,
+          messageId: message.id,
+          chemin: storageKey,
+        },
+        include: FICHIER_INCLUDE,
+      });
+
+      const fullMessage = await tx.message.findUnique({
+        where: { id: message.id },
+        include: MESSAGE_INCLUDE,
+      });
+
+      return { fichier, message: fullMessage };
+    });
+  } catch (err) {
+    await storage.delete(storageKey).catch(() => {});
+    throw err;
+  }
+
+  const io = req.app.locals.io;
+  if (io) {
+    io.to(`user:${peerId}`).emit('dm:new', serializeMessage(created.message, { id: peerId, role: ROLES.ETUDIANT }));
+    io.to(`user:${req.user.id}`).emit('dm:new', serializeMessage(created.message, req.user));
+    const totalNonLus = await countUnreadDirectMessages(peerId);
+    io.to(`user:${peerId}`).emit('dm:unread', { totalNonLus });
+  }
+
+  res.status(201).json({
+    fichier: serializeFichier(created.fichier, req.user),
+    message: serializeMessage(created.message, req.user),
+  });
+});
+
+/**
  * GET /api/fichiers/:fichierId/download
- * Téléchargement contrôlé (authentifié et cloisonné à la classe).
+ * Téléchargement contrôlé :
+ * - fichier de salon : réservé aux membres de la classe ;
+ * - fichier de message privé : strictement réservé aux deux participants.
  */
 router.get('/:fichierId/download', async (req, res) => {
   const fichier = await prisma.fichier.findUnique({
     where: { id: req.params.fichierId },
-    include: { salon: { select: { classeId: true } } },
+    include: {
+      salon: { select: { classeId: true } },
+      message: { select: { auteurId: true, destinataireId: true } },
+    },
   });
 
   if (!fichier) {
     throw AppError.notFound('Fichier introuvable.');
   }
-  if (fichier.salon.classeId !== req.user.classeId) {
-    throw AppError.forbidden("Vous n'avez pas accès à ce fichier.");
+
+  if (fichier.salonId) {
+    if (fichier.salon?.classeId !== req.user.classeId) {
+      throw AppError.forbidden("Vous n'avez pas accès à ce fichier.");
+    }
+  } else {
+    const isParticipant =
+      fichier.auteurId === req.user.id ||
+      fichier.message?.auteurId === req.user.id ||
+      fichier.message?.destinataireId === req.user.id;
+    if (!isParticipant) {
+      throw AppError.forbidden("Vous n'avez pas accès aux pièces jointes d'une conversation privée tierce.");
+    }
   }
 
   const stream = await storage.getStream(fichier.chemin);
@@ -224,13 +338,18 @@ router.get('/:fichierId/download', async (req, res) => {
 router.delete('/:fichierId', async (req, res) => {
   const fichier = await prisma.fichier.findUnique({
     where: { id: req.params.fichierId },
-    include: { salon: { select: { classeId: true } } },
+    include: {
+      salon: { select: { classeId: true } },
+      auteur: { select: { classeId: true } },
+    },
   });
 
   if (!fichier) {
     throw AppError.notFound('Fichier introuvable.');
   }
-  if (fichier.salon.classeId !== req.user.classeId) {
+
+  const ownerClasseId = fichier.salon?.classeId ?? fichier.auteur?.classeId;
+  if (ownerClasseId !== req.user.classeId) {
     throw AppError.forbidden("Vous n'avez pas accès à ce fichier.");
   }
 
@@ -242,10 +361,12 @@ router.delete('/:fichierId', async (req, res) => {
   await prisma.fichier.delete({ where: { id: fichier.id } });
   await storage.delete(fichier.chemin).catch(() => {});
 
-  req.app.locals.io?.to(`classe:${req.user.classeId}`).emit('fichier:deleted', {
-    id: fichier.id,
-    salonId: fichier.salonId,
-  });
+  if (fichier.salonId) {
+    req.app.locals.io?.to(`classe:${req.user.classeId}`).emit('fichier:deleted', {
+      id: fichier.id,
+      salonId: fichier.salonId,
+    });
+  }
 
   res.json({ message: 'Fichier supprimé.' });
 });

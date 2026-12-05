@@ -33,6 +33,40 @@ export function initSocket(httpServer) {
     cors: { origin: config.clientOrigin },
   });
 
+  // Suivi de présence en ligne par classe : classeId -> Map<userId, nbSocketsOuverts>
+  const onlineByClass = new Map();
+
+  function getOnlineIds(classeId) {
+    const classMap = onlineByClass.get(classeId);
+    return classMap ? [...classMap.keys()] : [];
+  }
+
+  function addPresence(classeId, userId) {
+    let classMap = onlineByClass.get(classeId);
+    if (!classMap) {
+      classMap = new Map();
+      onlineByClass.set(classeId, classMap);
+    }
+    const prev = classMap.get(userId) ?? 0;
+    classMap.set(userId, prev + 1);
+    return prev === 0;
+  }
+
+  function removePresence(classeId, userId) {
+    const classMap = onlineByClass.get(classeId);
+    if (!classMap) return false;
+    const prev = classMap.get(userId) ?? 0;
+    if (prev <= 1) {
+      classMap.delete(userId);
+      if (classMap.size === 0) onlineByClass.delete(classeId);
+      return true;
+    }
+    classMap.set(userId, prev - 1);
+    return false;
+  }
+
+  io.getOnlineUserIds = getOnlineIds;
+
   io.use(async (socket, next) => {
     try {
       const token =
@@ -72,9 +106,30 @@ export function initSocket(httpServer) {
     socket.join(`classe:${classeId}:${role === ROLES.ADMIN ? 'admin' : 'members'}`);
     socket.join(`user:${id}`);
 
+    const becameOnline = addPresence(classeId, id);
+    const onlineUserIds = getOnlineIds(classeId);
+    if (becameOnline) {
+      io.to(`classe:${classeId}`).emit('presence:update', { onlineUserIds });
+    } else {
+      socket.emit('presence:update', { onlineUserIds });
+    }
+
     socket.emit('bienvenue', {
       message: `Connecté en temps réel (${nom})`,
       user: { id, nom, role, classeId },
+    });
+
+    socket.on('presence:get', (ack) => {
+      ack?.({ ok: true, onlineUserIds: getOnlineIds(classeId) });
+    });
+
+    socket.on('disconnect', () => {
+      const wentOffline = removePresence(classeId, id);
+      if (wentOffline) {
+        io.to(`classe:${classeId}`).emit('presence:update', {
+          onlineUserIds: getOnlineIds(classeId),
+        });
+      }
     });
 
     socket.on('salon:join', async (salonId, ack) => {

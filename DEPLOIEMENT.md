@@ -70,23 +70,23 @@ SAMSI est conçu pour fonctionner en production sur **un seul service web Node.j
 
 ## Passer au stockage objet S3 / Cloudflare R2 (recommandé en production)
 
-> ⚠️ Sur les offres gratuites Render / Railway, le disque local est **éphémère** (les fichiers uploadés sur disque sont perdus à chaque redéploiement). SAMSI dispose déjà de la couche d'abstraction `S3Storage` prête à l'emploi.
+> ⚠️ Sur les offres gratuites Render / Railway, le disque local est **éphémère** (les photos et fichiers uploadés sur disque sont perdus à chaque redéploiement). **Le SDK `@aws-sdk/client-s3` et `S3Storage` sont déjà installés et prêts dans SAMSI** : aucune ligne de code à modifier !
 
-1. Créez un bucket gratuit sur **Cloudflare R2** (10 Go gratuits sans frais de sortie) ou AWS S3 / Scaleway.
-2. Installez le SDK AWS côté backend :
-   ```bash
-   npm install -w backend @aws-sdk/client-s3
-   ```
-3. Configurez ces variables d'environnement sur Render / Railway :
-   ```env
-   STORAGE_DRIVER=s3
-   S3_BUCKET=samsi-fichiers
-   S3_REGION=auto
-   S3_ENDPOINT=https://<account-id>.r2.cloudflarestorage.com
-   S3_ACCESS_KEY_ID=<votre-access-key>
-   S3_SECRET_ACCESS_KEY=<votre-secret-key>
-   ```
-4. Redéployez : tous les nouveaux fichiers sont stockés et streamés depuis S3/R2 sans modifier une ligne de code métier.
+### Configuration gratuite Cloudflare R2 (10 Go gratuits, sans frais de bande passante)
+1. Créez un compte gratuit sur [dash.cloudflare.com](https://dash.cloudflare.com), allez dans **R2 Object Storage → Create bucket** et créez un bucket nommé **`samsi-fichiers`**.
+2. Sur la page R2, cliquez sur **Manage R2 API Tokens → Create API Token** :
+   - Permissions : **Object Read & Write** sur le bucket `samsi-fichiers`.
+   - Notez **Access Key ID**, **Secret Access Key** et l'URL **Jurisdiction / S3 API Endpoint** (`https://<account-id>.r2.cloudflarestorage.com`).
+3. Dans votre tableau de bord **Render → Service `samsi` → Environment**, modifiez `STORAGE_DRIVER` et ajoutez ces 5 variables :
+   | Variable | Valeur |
+   |---|---|
+   | `STORAGE_DRIVER` | `s3` |
+   | `S3_BUCKET` | `samsi-fichiers` |
+   | `S3_REGION` | `auto` |
+   | `S3_ENDPOINT` | `https://<votre-account-id>.r2.cloudflarestorage.com` |
+   | `S3_ACCESS_KEY_ID` | *Access Key ID généré* |
+   | `S3_SECRET_ACCESS_KEY` | *Secret Access Key généré* |
+4. Cliquez sur **Save Changes** : Render redémarre automatiquement et toutes les photos, PDF, Word et PowerPoint (salons + messages privés) sont désormais stockés de façon permanente sur Cloudflare R2 !
 
 ---
 

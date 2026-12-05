@@ -19,6 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth.js';
+import { useOnlineUsers } from '../hooks/useOnlineUsers.js';
 import { api } from '../lib/api.js';
 import { socket } from '../lib/socket.js';
 import { getRoleMeta } from '../lib/roles.js';
@@ -33,6 +34,7 @@ import {
 import MessageText from '../components/MessageText.jsx';
 import Avatar from '../components/Avatar.jsx';
 import AuthenticatedImage from '../components/AuthenticatedImage.jsx';
+import ReactionBar from '../components/ReactionBar.jsx';
 
 const SALON_ICON = {
   GENERAL: Hash,
@@ -67,6 +69,7 @@ function getDayStamp(iso) {
 
 export default function SalonsPage() {
   const { user } = useAuth();
+  const onlineIds = useOnlineUsers();
   const { salonId: routeSalonId } = useParams();
   const navigate = useNavigate();
 
@@ -278,8 +281,21 @@ export default function SalonsPage() {
       });
     };
 
+    const onReactions = ({ messageId, salonId, reactions }) => {
+      if (salonId !== routeSalonId) return;
+      setChatState((prev) =>
+        prev.salonId === routeSalonId
+          ? {
+              ...prev,
+              messages: prev.messages.map((m) => (m.id === messageId ? { ...m, reactions } : m)),
+            }
+          : prev,
+      );
+    };
+
     socket.on('message:new', onNewMessage);
     socket.on('message:deleted', onDeletedMessage);
+    socket.on('message:reactions', onReactions);
     socket.on('salon:typing', onTyping);
 
     return () => {
@@ -287,6 +303,7 @@ export default function SalonsPage() {
       socket.off('connect', joinRoom);
       socket.off('message:new', onNewMessage);
       socket.off('message:deleted', onDeletedMessage);
+      socket.off('message:reactions', onReactions);
       socket.off('salon:typing', onTyping);
       socket.emit('salon:leave', routeSalonId);
       if (isTypingRef.current) {
@@ -712,8 +729,16 @@ export default function SalonsPage() {
                   </button>
                   <div className="min-w-0">
                     <h2 className="truncate text-base font-bold">{activeSalon.nom}</h2>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">
-                      Salon {SALON_TYPE_LABEL[activeSalon.type]?.toLowerCase()} · {membres.length} membres
+                    <p className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+                      <span>
+                        Salon {SALON_TYPE_LABEL[activeSalon.type]?.toLowerCase()} · {membres.length} membres
+                      </span>
+                      {onlineIds.size > 0 && (
+                        <span className="inline-flex items-center gap-1 font-semibold text-emerald-600 dark:text-emerald-400">
+                          · <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                          {onlineIds.size} en ligne
+                        </span>
+                      )}
                     </p>
                   </div>
                 </div>
@@ -793,7 +818,12 @@ export default function SalonsPage() {
                           }`}
                         >
                           {/* Avatar */}
-                          <Avatar nom={msg.auteur?.nom} anonyme={msg.anonyme && !isAdmin} size="md" />
+                          <Avatar
+                            nom={msg.auteur?.nom}
+                            anonyme={msg.anonyme && !isAdmin}
+                            online={!msg.anonyme && Boolean(msg.auteurId) && onlineIds.has(msg.auteurId)}
+                            size="md"
+                          />
 
                         {/* Contenu */}
                         <div className="min-w-0 flex-1">
@@ -894,6 +924,22 @@ export default function SalonsPage() {
                               </>
                             );
                           })()}
+
+                          <ReactionBar
+                            messageId={msg.id}
+                            reactions={msg.reactions}
+                            currentUserId={user.id}
+                            onUpdated={(id, reactions) => {
+                              setChatState((prev) =>
+                                prev.salonId === routeSalonId
+                                  ? {
+                                      ...prev,
+                                      messages: prev.messages.map((m) => (m.id === id ? { ...m, reactions } : m)),
+                                    }
+                                  : prev,
+                              );
+                            }}
+                          />
                         </div>
 
                         {/* Actions message */}
@@ -1093,7 +1139,7 @@ export default function SalonsPage() {
                     placeholder={
                       anonyme
                         ? `Écrire anonymement dans #${activeSalon.nom}…`
-                        : `Écrire dans #${activeSalon.nom}… (@nom pour mentionner)`
+                        : `Écrire dans #${activeSalon.nom}… (@nom, liens ou \`\`\`python)`
                     }
                     className="max-h-32 min-h-[2.625rem] flex-1 resize-none rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-950"
                   />

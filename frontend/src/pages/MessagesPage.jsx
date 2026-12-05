@@ -7,17 +7,31 @@ import {
   CheckCheck,
   ChevronUp,
   CornerUpLeft,
+  Download,
   Mail,
+  Paperclip,
   Search,
   Send,
   Trash2,
   X,
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth.js';
+import { useOnlineUsers } from '../hooks/useOnlineUsers.js';
 import { api } from '../lib/api.js';
 import { socket } from '../lib/socket.js';
 import { getRoleMeta } from '../lib/roles.js';
+import {
+  ACCEPT_FILES,
+  downloadAuthenticatedFile,
+  formatFileSize,
+  getFileBadge,
+  isImageFile,
+  validateFileClient,
+} from '../lib/files.js';
 import Avatar from '../components/Avatar.jsx';
+import MessageText from '../components/MessageText.jsx';
+import AuthenticatedImage from '../components/AuthenticatedImage.jsx';
+import ReactionBar from '../components/ReactionBar.jsx';
 
 function formatTime(iso) {
   if (!iso) return '';
@@ -41,6 +55,7 @@ function getDayStamp(iso) {
 
 export default function MessagesPage() {
   const { user } = useAuth();
+  const onlineIds = useOnlineUsers();
   const { peerId: routePeerId } = useParams();
   const navigate = useNavigate();
 
@@ -61,14 +76,24 @@ export default function MessagesPage() {
 
   const [texte, setTexte] = useState('');
   const [replyTo, setReplyTo] = useState(null);
+  const [attachedFile, setAttachedFile] = useState(null);
+  const [attachedPreviewUrl, setAttachedPreviewUrl] = useState(null);
   const [sending, setSending] = useState(false);
   const [peerTyping, setPeerTyping] = useState(false);
 
   const containerRef = useRef(null);
   const bottomRef = useRef(null);
   const inputRef = useRef(null);
+  const fileInputRef = useRef(null);
+  const previewUrlRef = useRef(null);
   const typingTimerRef = useRef(null);
   const isTypingRef = useRef(false);
+
+  useEffect(() => {
+    return () => {
+      if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
+    };
+  }, []);
 
   const isThreadLoaded = threadState.peerId === routePeerId;
   const messages = isThreadLoaded ? threadState.messages : [];
@@ -257,16 +282,30 @@ export default function MessagesPage() {
       }
     };
 
+    const onReactions = ({ messageId, salonId, reactions }) => {
+      if (salonId !== null) return;
+      setThreadState((prev) =>
+        prev.peerId
+          ? {
+              ...prev,
+              messages: prev.messages.map((m) => (m.id === messageId ? { ...m, reactions } : m)),
+            }
+          : prev,
+      );
+    };
+
     socket.on('dm:new', onNewDm);
     socket.on('dm:read', onDmRead);
     socket.on('dm:deleted', onDmDeleted);
     socket.on('dm:typing', onDmTyping);
+    socket.on('message:reactions', onReactions);
 
     return () => {
       socket.off('dm:new', onNewDm);
       socket.off('dm:read', onDmRead);
       socket.off('dm:deleted', onDmDeleted);
       socket.off('dm:typing', onDmTyping);
+      socket.off('message:reactions', onReactions);
     };
   }, [routePeerId, user.id, loadConversations]);
 
@@ -321,41 +360,99 @@ export default function MessagesPage() {
     }
   }
 
+  function clearAttachment() {
+    if (previewUrlRef.current) {
+      URL.revokeObjectURL(previewUrlRef.current);
+      previewUrlRef.current = null;
+    }
+    setAttachedPreviewUrl(null);
+    setAttachedFile(null);
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  }
+
+  function handleAttachChange(e) {
+    const file = e.target.files?.[0] ?? null;
+    setActionError('');
+    if (!file) {
+      clearAttachment();
+      return;
+    }
+    const validationErr = validateFileClient(file);
+    if (validationErr) {
+      setActionError(validationErr);
+      clearAttachment();
+      return;
+    }
+    if (previewUrlRef.current) {
+      URL.revokeObjectURL(previewUrlRef.current);
+      previewUrlRef.current = null;
+    }
+    if (isImageFile(file.type, file.name)) {
+      const url = URL.createObjectURL(file);
+      previewUrlRef.current = url;
+      setAttachedPreviewUrl(url);
+    } else {
+      setAttachedPreviewUrl(null);
+    }
+    setAttachedFile(file);
+  }
+
+  async function handleDownloadFile(fichier) {
+    setActionError('');
+    try {
+      await downloadAuthenticatedFile(fichier.id, fichier.nom);
+    } catch (err) {
+      setActionError(err.message);
+    }
+  }
+
   async function handleSend(e) {
     e?.preventDefault();
     const trimmed = texte.trim();
-    if (!trimmed || !routePeerId || sending) return;
+    if ((!trimmed && !attachedFile) || !routePeerId || sending) return;
 
     setSending(true);
     setActionError('');
     emitTyping(false);
 
-    const payload = {
-      destinataireId: routePeerId,
-      texte: trimmed,
-      parentId: replyTo?.id ?? null,
-    };
-
     try {
       let created;
-      if (socket.connected) {
-        const ack = await new Promise((resolve) => {
-          socket.timeout(4000).emit('dm:send', payload, (err, res) => {
-            if (err) resolve({ ok: false, fallback: true });
-            else resolve(res);
-          });
+      if (attachedFile) {
+        const formData = new FormData();
+        formData.append('fichier', attachedFile);
+        if (trimmed) formData.append('texte', trimmed);
+        if (replyTo?.id) formData.append('parentId', replyTo.id);
+        const data = await api(`/fichiers/mp/${routePeerId}`, {
+          method: 'POST',
+          body: formData,
         });
-        if (ack?.ok) {
-          created = ack.message;
-        } else if (ack?.fallback) {
+        created = data.message;
+        clearAttachment();
+      } else {
+        const payload = {
+          destinataireId: routePeerId,
+          texte: trimmed,
+          parentId: replyTo?.id ?? null,
+        };
+        if (socket.connected) {
+          const ack = await new Promise((resolve) => {
+            socket.timeout(4000).emit('dm:send', payload, (err, res) => {
+              if (err) resolve({ ok: false, fallback: true });
+              else resolve(res);
+            });
+          });
+          if (ack?.ok) {
+            created = ack.message;
+          } else if (ack?.fallback) {
+            const data = await api(`/messages-prives/avec/${routePeerId}`, { method: 'POST', body: payload });
+            created = data.message;
+          } else {
+            throw new Error(ack?.error ?? "Impossible d'envoyer le message privé.");
+          }
+        } else {
           const data = await api(`/messages-prives/avec/${routePeerId}`, { method: 'POST', body: payload });
           created = data.message;
-        } else {
-          throw new Error(ack?.error ?? "Impossible d'envoyer le message privé.");
         }
-      } else {
-        const data = await api(`/messages-prives/avec/${routePeerId}`, { method: 'POST', body: payload });
-        created = data.message;
       }
 
       if (created) {
@@ -437,7 +534,7 @@ export default function MessagesPage() {
                             : 'text-slate-700 hover:bg-slate-200/70 dark:text-slate-200 dark:hover:bg-slate-800/80'
                         }`}
                       >
-                        <Avatar nom={peer.nom} size="md" />
+                        <Avatar nom={peer.nom} online={onlineIds.has(peer.id)} size="md" />
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center justify-between gap-2">
                             <p className={`truncate text-sm ${nonLus > 0 && !active ? 'font-bold' : 'font-medium'}`}>
@@ -508,7 +605,7 @@ export default function MessagesPage() {
                 </button>
                 {activePeer && (
                   <>
-                    <Avatar nom={activePeer.nom} size="md" />
+                    <Avatar nom={activePeer.nom} online={onlineIds.has(activePeer.id)} size="md" />
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
                         <h2 className="truncate text-base font-bold">{activePeer.nom}</h2>
@@ -527,6 +624,11 @@ export default function MessagesPage() {
                               <span className="typing-dot" />
                             </span>
                             En train d’écrire…
+                          </span>
+                        ) : onlineIds.has(activePeer.id) ? (
+                          <span className="inline-flex items-center gap-1.5 font-medium text-emerald-600 dark:text-emerald-400">
+                            <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                            En ligne
                           </span>
                         ) : (
                           'Conversation privée'
@@ -616,41 +718,103 @@ export default function MessagesPage() {
                           </div>
                         )}
 
-                        <div
-                          className={`max-w-[82%] rounded-2xl px-4 py-2.5 shadow-2xs sm:max-w-[70%] ${
-                            isMine
-                              ? 'rounded-br-sm bg-gradient-to-br from-indigo-600 to-violet-600 text-white shadow-indigo-600/20'
-                              : 'rounded-bl-sm border border-slate-200/80 bg-slate-50 text-slate-900 dark:border-slate-800 dark:bg-slate-800/90 dark:text-slate-100'
-                          }`}
-                        >
-                          {msg.parent && (
-                            <div
-                              className={`mb-1.5 rounded-lg border-l-2 px-2 py-1 text-xs ${
-                                isMine
-                                  ? 'border-indigo-200 bg-indigo-700/60 text-indigo-100'
-                                  : 'border-indigo-400 bg-white/70 text-slate-600 dark:bg-slate-900/60 dark:text-slate-300'
-                              }`}
-                            >
-                              <span className="font-semibold">{msg.parent.auteur?.nom}</span>
-                              <p className="truncate opacity-90">{msg.parent.texte}</p>
-                            </div>
-                          )}
-
-                          <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">{msg.texte}</p>
-
+                        <div className={`max-w-[82%] sm:max-w-[70%] ${isMine ? 'items-end' : 'items-start'} flex flex-col`}>
                           <div
-                            className={`mt-1 flex items-center justify-end gap-1 text-[11px] ${
-                              isMine ? 'text-indigo-100/90' : 'text-slate-400 dark:text-slate-500'
+                            className={`w-full rounded-2xl px-4 py-2.5 shadow-2xs ${
+                              isMine
+                                ? 'rounded-br-sm bg-gradient-to-br from-indigo-600 to-violet-600 text-white shadow-indigo-600/20'
+                                : 'rounded-bl-sm border border-slate-200/80 bg-slate-50 text-slate-900 dark:border-slate-800 dark:bg-slate-800/90 dark:text-slate-100'
                             }`}
                           >
-                            <time>{formatTime(msg.createdAt)}</time>
-                            {isMine &&
-                              (msg.luAt ? (
-                                <CheckCheck className="h-3.5 w-3.5 text-emerald-200" aria-label="Lu" title="Lu" />
-                              ) : (
-                                <Check className="h-3.5 w-3.5 opacity-80" aria-label="Envoyé" title="Envoyé" />
-                              ))}
+                            {msg.parent && (
+                              <div
+                                className={`mb-1.5 rounded-lg border-l-2 px-2 py-1 text-xs ${
+                                  isMine
+                                    ? 'border-indigo-200 bg-indigo-700/60 text-indigo-100'
+                                    : 'border-indigo-400 bg-white/70 text-slate-600 dark:bg-slate-900/60 dark:text-slate-300'
+                                }`}
+                              >
+                                <span className="font-semibold">{msg.parent.auteur?.nom}</span>
+                                <p className="truncate opacity-90">{msg.parent.texte}</p>
+                              </div>
+                            )}
+
+                            {(() => {
+                              const hasInlineImage = msg.fichiers?.some((f) => isImageFile(f.type, f.nom));
+                              const isDefaultFileLabel =
+                                hasInlineImage &&
+                                msg.fichiers.length === 1 &&
+                                msg.texte === `Fichier partagé : ${msg.fichiers[0].nom}`;
+                              return (
+                                <>
+                                  {!isDefaultFileLabel && (
+                                    <MessageText texte={msg.texte} inverted={isMine} />
+                                  )}
+
+                                  {msg.fichiers?.length > 0 && (
+                                    <div className="mt-2 flex flex-col gap-2">
+                                      {msg.fichiers.map((f) => {
+                                        if (isImageFile(f.type, f.nom)) {
+                                          return <AuthenticatedImage key={f.id} fichier={f} variant="chat" />;
+                                        }
+                                        const badge = getFileBadge(f.type, f.nom);
+                                        return (
+                                          <button
+                                            key={f.id}
+                                            type="button"
+                                            onClick={() => handleDownloadFile(f)}
+                                            className={`inline-flex max-w-full items-center gap-2 rounded-xl border px-3 py-2 text-left text-xs transition ${
+                                              isMine
+                                                ? 'border-white/25 bg-white/15 text-white hover:bg-white/25'
+                                                : 'border-slate-200 bg-white text-slate-800 hover:border-indigo-300 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100'
+                                            }`}
+                                          >
+                                            <span className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold ${badge.className}`}>
+                                              {badge.label}
+                                            </span>
+                                            <span className="min-w-0 truncate font-medium">{f.nom}</span>
+                                            <span className="shrink-0 opacity-75">({formatFileSize(f.taille)})</span>
+                                            <Download className="h-3.5 w-3.5 shrink-0" />
+                                          </button>
+                                        );
+                                      })}
+                                    </div>
+                                  )}
+                                </>
+                              );
+                            })()}
+
+                            <div
+                              className={`mt-1 flex items-center justify-end gap-1 text-[11px] ${
+                                isMine ? 'text-indigo-100/90' : 'text-slate-400 dark:text-slate-500'
+                              }`}
+                            >
+                              <time>{formatTime(msg.createdAt)}</time>
+                              {isMine &&
+                                (msg.luAt ? (
+                                  <CheckCheck className="h-3.5 w-3.5 text-emerald-200" aria-label="Lu" title="Lu" />
+                                ) : (
+                                  <Check className="h-3.5 w-3.5 opacity-80" aria-label="Envoyé" title="Envoyé" />
+                                ))}
+                            </div>
                           </div>
+
+                          <ReactionBar
+                            messageId={msg.id}
+                            reactions={msg.reactions}
+                            currentUserId={user.id}
+                            alignRight={isMine}
+                            onUpdated={(id, reactions) => {
+                              setThreadState((prev) =>
+                                prev.peerId === routePeerId
+                                  ? {
+                                      ...prev,
+                                      messages: prev.messages.map((m) => (m.id === id ? { ...m, reactions } : m)),
+                                    }
+                                  : prev,
+                              );
+                            }}
+                          />
                         </div>
 
                         {!isMine && (
@@ -709,7 +873,61 @@ export default function MessagesPage() {
                   </div>
                 )}
 
+                {attachedFile && (
+                  <div className="mb-2 flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-xs dark:border-emerald-900/60 dark:bg-emerald-950/40">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      {attachedPreviewUrl ? (
+                        <img
+                          src={attachedPreviewUrl}
+                          alt={attachedFile.name}
+                          className="h-12 w-12 shrink-0 rounded-lg border border-emerald-200 object-cover dark:border-emerald-800"
+                        />
+                      ) : (
+                        <Paperclip className="h-4 w-4 shrink-0 text-emerald-700 dark:text-emerald-300" />
+                      )}
+                      <div className="min-w-0">
+                        <p className="truncate font-semibold text-emerald-900 dark:text-emerald-200">
+                          {attachedFile.name}
+                        </p>
+                        <p className="text-[11px] text-emerald-700/80 dark:text-emerald-300/80">
+                          {formatFileSize(attachedFile.size)}
+                          {attachedPreviewUrl ? ' · Aperçu photo prêt' : ''}
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={clearAttachment}
+                      className="rounded-lg p-1 text-slate-500 hover:bg-white/70 hover:text-slate-800 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                      aria-label="Retirer la pièce jointe"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                )}
+
                 <form onSubmit={handleSend} className="flex items-end gap-2">
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept={ACCEPT_FILES}
+                    onChange={handleAttachChange}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    title="Joindre une photo ou un document (20 Mo max)"
+                    aria-label="Joindre un fichier"
+                    className={`shrink-0 rounded-xl border p-2.5 transition ${
+                      attachedFile
+                        ? 'border-emerald-400 bg-emerald-100 text-emerald-900 dark:border-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-200'
+                        : 'border-slate-300 text-slate-500 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    <Paperclip className="h-4 w-4" aria-hidden="true" />
+                  </button>
+
                   <textarea
                     ref={inputRef}
                     rows={1}
@@ -729,7 +947,7 @@ export default function MessagesPage() {
                   />
                   <button
                     type="submit"
-                    disabled={!texte.trim() || sending}
+                    disabled={(!texte.trim() && !attachedFile) || sending}
                     aria-label="Envoyer le message privé"
                     className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
                   >

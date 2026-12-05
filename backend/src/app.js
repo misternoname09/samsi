@@ -14,6 +14,7 @@ import fichiersRouter from './routes/fichiers.js';
 import annoncesRouter from './routes/annonces.js';
 import publicationsRouter from './routes/publications.js';
 import evenementsRouter from './routes/evenements.js';
+import reactionsRouter from './routes/reactions.js';
 import { errorHandler, notFound } from './middleware/errors.js';
 
 const frontendDist = fileURLToPath(new URL('../../frontend/dist', import.meta.url));
@@ -49,6 +50,7 @@ export function createApp({ serveFrontend = config.isProd } = {}) {
   api.use('/annonces', annoncesRouter);
   api.use('/publications', publicationsRouter);
   api.use('/evenements', evenementsRouter);
+  api.use('/reactions', reactionsRouter);
   api.use(notFound);
   app.use('/api', api);
 

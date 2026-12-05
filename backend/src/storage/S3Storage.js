@@ -1,21 +1,27 @@
+import { Readable } from 'node:stream';
 import { AppError } from '../utils/AppError.js';
 
 /**
- * Implémentation S3 / S3-compatible (AWS S3, Cloudflare R2, Scaleway, MinIO)
+ * Implémentation S3 / S3-compatible (Cloudflare R2, AWS S3, Scaleway, MinIO)
  * du contrat StorageProvider.
  *
- * Pour l'activer en production :
- * 1. `npm install -w backend @aws-sdk/client-s3`
- * 2. Définir STORAGE_DRIVER=s3 et S3_BUCKET, S3_REGION, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY (et S3_ENDPOINT si besoin).
+ * Activation sur Render / Railway (Cloudflare R2 gratuit — 10 Go) :
+ * - STORAGE_DRIVER=s3
+ * - S3_BUCKET=samsi-fichiers
+ * - S3_REGION=auto
+ * - S3_ENDPOINT=https://<account-id>.r2.cloudflarestorage.com
+ * - S3_ACCESS_KEY_ID=...
+ * - S3_SECRET_ACCESS_KEY=...
  */
 export class S3Storage {
   constructor({ bucket, region, endpoint, accessKeyId, secretAccessKey }) {
-    if (!bucket || !region) {
-      throw new Error('Configuration S3 incomplète : S3_BUCKET et S3_REGION sont requis.');
+    const resolvedRegion = region || (endpoint?.includes('r2.cloudflarestorage.com') ? 'auto' : undefined);
+    if (!bucket || !resolvedRegion) {
+      throw new Error('Configuration S3/R2 incomplète : S3_BUCKET et S3_REGION sont requis.');
     }
     this.bucket = bucket;
     this.options = {
-      region,
+      region: resolvedRegion,
       ...(endpoint && { endpoint, forcePathStyle: true }),
       ...(accessKeyId &&
         secretAccessKey && {
@@ -63,8 +69,15 @@ export class S3Storage {
           Key: key,
         }),
       );
-      return response.Body;
+      if (response.Body && typeof response.Body.pipe === 'function') {
+        return response.Body;
+      }
+      if (response.Body && typeof response.Body.transformToWebStream === 'function') {
+        return Readable.fromWeb(response.Body.transformToWebStream());
+      }
+      throw AppError.notFound('Flux fichier indisponible dans le stockage objet.');
     } catch (err) {
+      if (err instanceof AppError) throw err;
       if (err?.name === 'NoSuchKey' || err?.$metadata?.httpStatusCode === 404) {
         throw AppError.notFound('Fichier introuvable dans le stockage objet.');
       }

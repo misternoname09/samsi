@@ -37,6 +37,7 @@ model User {
   classe          Classe        @relation(fields: [classeId], references: [id], onDelete: Cascade)
   messagesEnvoyes Message[]     @relation("MessagesEnvoyes")
   messagesRecus   Message[]     @relation("MessagesRecus")
+  reactions       Reaction[]
   fichiers        Fichier[]
   evenements      Evenement[]
   annonces        Annonce[]
@@ -77,13 +78,28 @@ model Message {
   auteur       User      @relation("MessagesEnvoyes", fields: [auteurId], references: [id], onDelete: Cascade)
   salon        Salon?    @relation(fields: [salonId], references: [id], onDelete: Cascade)
   destinataire User?     @relation("MessagesRecus", fields: [destinataireId], references: [id], onDelete: Cascade)
-  parent       Message?  @relation("MessageReponses", fields: [parentId], references: [id], onDelete: SetNull)
-  reponses     Message[] @relation("MessageReponses")
+  parent       Message?   @relation("MessageReponses", fields: [parentId], references: [id], onDelete: SetNull)
+  reponses     Message[]  @relation("MessageReponses")
   fichiers     Fichier[]
+  reactions    Reaction[]
 
   @@index([salonId, createdAt])
   @@index([auteurId, destinataireId, createdAt])
   @@index([destinataireId, luAt])
+}
+
+model Reaction {
+  id        String   @id @default(cuid())
+  emoji     String
+  messageId String
+  userId    String
+  createdAt DateTime @default(now())
+
+  message Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([messageId, userId, emoji])
+  @@index([messageId])
 }
 
 model Fichier {
@@ -92,13 +108,13 @@ model Fichier {
   taille    Int
   type      String
   auteurId  String
-  salonId   String
+  salonId   String?
   messageId String?
   chemin    String
   createdAt DateTime @default(now())
 
   auteur  User     @relation(fields: [auteurId], references: [id], onDelete: Cascade)
-  salon   Salon    @relation(fields: [salonId], references: [id], onDelete: Cascade)
+  salon   Salon?   @relation(fields: [salonId], references: [id], onDelete: Cascade)
   message Message? @relation(fields: [messageId], references: [id], onDelete: SetNull)
 
   @@index([salonId, createdAt])

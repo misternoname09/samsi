@@ -36,17 +36,25 @@ const SIZE_CLASSES = {
   lg: 'h-11 w-11 text-sm',
 };
 
+const DOT_CLASSES = {
+  xs: 'h-2 w-2',
+  sm: 'h-2.5 w-2.5',
+  md: 'h-2.5 w-2.5',
+  lg: 'h-3 w-3',
+};
+
 /**
  * Avatar initiales avec dégradé harmonieux déterministe par personne,
- * ou style dédié pour les contenus anonymes.
+ * mode anonyme et indicateur de présence « En ligne » optionnel.
  */
-export default function Avatar({ nom, anonyme = false, size = 'md', className = '' }) {
+export default function Avatar({ nom, anonyme = false, online = false, size = 'md', className = '' }) {
   const sizeCls = SIZE_CLASSES[size] ?? SIZE_CLASSES.md;
+  const dotCls = DOT_CLASSES[size] ?? DOT_CLASSES.md;
 
   if (anonyme) {
     return (
       <div
-        className={`flex shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-slate-600 to-slate-800 text-white shadow-xs ring-2 ring-white/60 dark:from-slate-700 dark:to-slate-900 dark:ring-slate-900 ${sizeCls} ${className}`}
+        className={`relative flex shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-slate-600 to-slate-800 text-white shadow-xs ring-2 ring-white/60 dark:from-slate-700 dark:to-slate-900 dark:ring-slate-900 ${sizeCls} ${className}`}
       >
         <EyeOff className="h-4 w-4" aria-hidden="true" />
       </div>
@@ -56,9 +64,16 @@ export default function Avatar({ nom, anonyme = false, size = 'md', className = 
   const grad = GRADIENTS[hashString(nom) % GRADIENTS.length];
   return (
     <div
-      className={`flex shrink-0 items-center justify-center rounded-full bg-gradient-to-br font-bold text-white shadow-xs ring-2 ring-white/70 dark:ring-slate-900 ${grad} ${sizeCls} ${className}`}
+      className={`relative flex shrink-0 items-center justify-center rounded-full bg-gradient-to-br font-bold text-white shadow-xs ring-2 ring-white/70 dark:ring-slate-900 ${grad} ${sizeCls} ${className}`}
     >
       {getInitials(nom)}
+      {online && (
+        <span
+          title="En ligne"
+          aria-label="En ligne"
+          className={`absolute -bottom-0.5 -right-0.5 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-slate-900 ${dotCls}`}
+        />
+      )}
     </div>
   );
 }

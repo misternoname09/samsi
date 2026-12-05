@@ -6,6 +6,7 @@ import { authenticate } from '../middleware/auth.js';
 import { AppError } from '../utils/AppError.js';
 import { serializeMessage } from '../utils/serializers.js';
 import { MESSAGE_INCLUDE } from '../services/messages.js';
+import { storage } from '../storage/index.js';
 import {
   assertPeerInSameClass,
   countUnreadDirectMessages,
@@ -230,7 +231,10 @@ router.get('/message/:messageId', async (req, res) => {
 router.delete('/message/:messageId', async (req, res) => {
   const msg = await prisma.message.findUnique({
     where: { id: req.params.messageId },
-    include: { auteur: { select: { classeId: true } } },
+    include: {
+      auteur: { select: { classeId: true } },
+      fichiers: { select: { id: true, chemin: true } },
+    },
   });
 
   if (!msg || msg.salonId !== null) {
@@ -244,7 +248,18 @@ router.delete('/message/:messageId', async (req, res) => {
     throw AppError.forbidden('Vous ne pouvez supprimer que vos propres messages privés.');
   }
 
-  await prisma.message.delete({ where: { id: msg.id } });
+  await prisma.$transaction(async (tx) => {
+    if (msg.fichiers.length > 0) {
+      await tx.fichier.deleteMany({
+        where: { id: { in: msg.fichiers.map((f) => f.id) } },
+      });
+    }
+    await tx.message.delete({ where: { id: msg.id } });
+  });
+
+  if (msg.fichiers.length > 0) {
+    await Promise.all(msg.fichiers.map((f) => storage.delete(f.chemin).catch(() => {})));
+  }
 
   const io = req.app.locals.io;
   if (io) {
