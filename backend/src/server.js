@@ -7,5 +7,6 @@ export function createServer() {
   const app = createApp();
   const server = http.createServer(app);
   const io = initSocket(server);
+  app.locals.io = io;
   return { app, server, io };
 }

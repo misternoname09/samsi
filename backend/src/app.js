@@ -5,6 +5,8 @@ import helmet from 'helmet';
 import cors from 'cors';
 import { config } from './config/env.js';
 import healthRouter from './routes/health.js';
+import authRouter from './routes/auth.js';
+import classeRouter from './routes/classe.js';
 import { errorHandler, notFound } from './middleware/errors.js';
 
 const frontendDist = fileURLToPath(new URL('../../frontend/dist', import.meta.url));
@@ -21,6 +23,8 @@ export function createApp() {
   // --- API ---
   const api = express.Router();
   api.use('/health', healthRouter);
+  api.use('/auth', authRouter);
+  api.use('/classe', classeRouter);
   api.use(notFound);
   app.use('/api', api);
 

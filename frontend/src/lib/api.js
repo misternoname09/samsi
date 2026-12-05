@@ -1,12 +1,22 @@
+import { getStoredToken } from './token.js';
+
 /**
- * Petit client HTTP pour l'API SAMSI. Renvoie le JSON ou lève une erreur
- * contenant le message (en français) renvoyé par le serveur.
+ * Client HTTP pour l'API SAMSI.
+ * Ajoute automatiquement le jeton Bearer s'il existe et renvoie le JSON
+ * ou lève une erreur contenant le message en français renvoyé par le serveur.
  */
-export async function api(path, { method = 'GET', body, headers } = {}) {
+export async function api(path, { method = 'GET', body, headers, token } = {}) {
+  const authToken = token ?? getStoredToken();
+  const isFormData = typeof FormData !== 'undefined' && body instanceof FormData;
+
   const res = await fetch(`/api${path}`, {
     method,
-    headers: { ...(body && { 'Content-Type': 'application/json' }), ...headers },
-    body: body ? JSON.stringify(body) : undefined,
+    headers: {
+      ...(body && !isFormData && { 'Content-Type': 'application/json' }),
+      ...(authToken && { Authorization: `Bearer ${authToken}` }),
+      ...headers,
+    },
+    body: body ? (isFormData ? body : JSON.stringify(body)) : undefined,
   });
 
   const data = await res.json().catch(() => null);

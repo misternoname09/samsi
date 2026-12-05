@@ -1,44 +1,173 @@
+import { useState } from 'react';
+import { Link, NavLink, useNavigate } from 'react-router-dom';
+import { LogOut, Menu, Moon, Shield, Sun, X } from 'lucide-react';
 import { useTheme } from '../hooks/useTheme.js';
-
-function SunIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-5 w-5" aria-hidden="true">
-      <circle cx="12" cy="12" r="4" />
-      <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
-    </svg>
-  );
-}
-
-function MoonIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-5 w-5" aria-hidden="true">
-      <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />
-    </svg>
-  );
-}
+import { useAuth } from '../hooks/useAuth.js';
+import { getRoleMeta } from '../lib/roles.js';
 
 export default function Header() {
   const { theme, toggle } = useTheme();
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
+  const [menuOpen, setMenuOpen] = useState(false);
+
   const dark = theme === 'dark';
+  const roleMeta = user ? getRoleMeta(user.role) : null;
+
+  async function handleLogout() {
+    setMenuOpen(false);
+    await logout();
+    navigate('/connexion', { replace: true });
+  }
+
+  const navLinkClass = ({ isActive }) =>
+    `rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
+      isActive
+        ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'
+        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white'
+    }`;
 
   return (
-    <header className="sticky top-0 z-10 border-b border-slate-200 bg-white/80 backdrop-blur dark:border-slate-800 dark:bg-slate-900/80">
-      <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4">
-        <div className="flex items-center gap-2">
-          <img src="/favicon.svg" alt="" className="h-8 w-8" />
-          <span className="text-lg font-bold tracking-wide">SAMSI</span>
-          <span className="hidden text-sm text-slate-500 sm:inline dark:text-slate-400">· Master IA</span>
+    <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/85 backdrop-blur dark:border-slate-800 dark:bg-slate-900/85">
+      <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-4">
+        <div className="flex items-center gap-4">
+          <Link to={user ? '/' : '/connexion'} className="flex items-center gap-2 focus:outline-none">
+            <img src="/favicon.svg" alt="" className="h-8 w-8 shrink-0" />
+            <span className="text-lg font-bold tracking-wide">SAMSI</span>
+            <span className="hidden text-sm text-slate-500 sm:inline dark:text-slate-400">
+              · {user?.classe?.nom ?? 'Master IA'}
+            </span>
+          </Link>
+
+          <nav className="hidden items-center gap-1 md:flex" aria-label="Navigation principale">
+            {user && (
+              <NavLink to="/" end className={navLinkClass}>
+                Accueil
+              </NavLink>
+            )}
+            <NavLink to="/confidentialite" className={navLinkClass}>
+              Confidentialité
+            </NavLink>
+          </nav>
         </div>
-        <button
-          type="button"
-          onClick={toggle}
-          className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:text-slate-300 dark:hover:bg-slate-800"
-          aria-label={dark ? 'Activer le mode clair' : 'Activer le mode sombre'}
-          title={dark ? 'Mode clair' : 'Mode sombre'}
-        >
-          {dark ? <SunIcon /> : <MoonIcon />}
-        </button>
+
+        <div className="flex items-center gap-2">
+          {user ? (
+            <>
+              <div className="hidden items-center gap-2 sm:flex">
+                <span className="max-w-40 truncate text-sm font-medium">{user.nom}</span>
+                <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${roleMeta.badgeClass}`}>
+                  {roleMeta.label}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="hidden items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 sm:inline-flex dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+              >
+                <LogOut className="h-4 w-4" aria-hidden="true" />
+                Déconnexion
+              </button>
+            </>
+          ) : (
+            <div className="hidden items-center gap-2 sm:flex">
+              <Link
+                to="/connexion"
+                className="rounded-lg px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+              >
+                Connexion
+              </Link>
+              <Link
+                to="/inscription"
+                className="rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700"
+              >
+                Inscription
+              </Link>
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={toggle}
+            className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:text-slate-300 dark:hover:bg-slate-800"
+            aria-label={dark ? 'Activer le mode clair' : 'Activer le mode sombre'}
+            title={dark ? 'Mode clair' : 'Mode sombre'}
+          >
+            {dark ? <Sun className="h-5 w-5" aria-hidden="true" /> : <Moon className="h-5 w-5" aria-hidden="true" />}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setMenuOpen((o) => !o)}
+            className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 sm:hidden dark:text-slate-300 dark:hover:bg-slate-800"
+            aria-label={menuOpen ? 'Fermer le menu' : 'Ouvrir le menu'}
+            aria-expanded={menuOpen}
+          >
+            {menuOpen ? <X className="h-5 w-5" aria-hidden="true" /> : <Menu className="h-5 w-5" aria-hidden="true" />}
+          </button>
+        </div>
       </div>
+
+      {menuOpen && (
+        <div className="border-t border-slate-200 bg-white px-4 py-3 sm:hidden dark:border-slate-800 dark:bg-slate-900">
+          {user ? (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-sm font-semibold">{user.nom}</p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">{user.email}</p>
+                </div>
+                <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${roleMeta.badgeClass}`}>
+                  {roleMeta.label}
+                </span>
+              </div>
+              <div className="flex flex-col gap-1">
+                <NavLink to="/" end className={navLinkClass} onClick={() => setMenuOpen(false)}>
+                  Accueil
+                </NavLink>
+                <NavLink to="/confidentialite" className={navLinkClass} onClick={() => setMenuOpen(false)}>
+                  <span className="inline-flex items-center gap-1.5">
+                    <Shield className="h-4 w-4" aria-hidden="true" />
+                    Confidentialité
+                  </span>
+                </NavLink>
+              </div>
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="flex w-full items-center justify-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+              >
+                <LogOut className="h-4 w-4" aria-hidden="true" />
+                Déconnexion
+              </button>
+            </div>
+          ) : (
+            <div className="flex flex-col gap-2">
+              <Link
+                to="/connexion"
+                onClick={() => setMenuOpen(false)}
+                className="rounded-lg border border-slate-200 px-3 py-2 text-center text-sm font-medium dark:border-slate-700"
+              >
+                Connexion
+              </Link>
+              <Link
+                to="/inscription"
+                onClick={() => setMenuOpen(false)}
+                className="rounded-lg bg-indigo-600 px-3 py-2 text-center text-sm font-medium text-white"
+              >
+                Inscription
+              </Link>
+              <Link
+                to="/confidentialite"
+                onClick={() => setMenuOpen(false)}
+                className="rounded-lg px-3 py-2 text-center text-sm text-slate-600 dark:text-slate-400"
+              >
+                Confidentialité
+              </Link>
+            </div>
+          )}
+        </div>
+      )}
     </header>
   );
 }
