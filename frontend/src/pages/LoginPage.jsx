@@ -6,9 +6,9 @@ import AuthShowcase from '../components/AuthShowcase.jsx';
 import Avatar from '../components/Avatar.jsx';
 
 const DEMO_ACCOUNTS = [
-  { role: 'Admin', nom: 'Nadia Benali', email: 'nadia.benali@samsi.local' },
-  { role: 'Délégué', nom: 'Lucas Moreau', email: 'lucas.moreau@samsi.local' },
-  { role: 'Étudiante', nom: 'Inès Haddad', email: 'ines.haddad@samsi.local' },
+  { role: 'Admin', nom: 'Samba Sow', email: 'samba@samsi.com' },
+  { role: 'Délégué', nom: 'Lucas Moreau', email: 'lucas@samsi.com' },
+  { role: 'Étudiante', nom: 'Inès Haddad', email: 'ines@samsi.com' },
 ];
 
 export default function LoginPage() {
@@ -87,7 +87,7 @@ export default function LoginPage() {
                   autoComplete="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="prenom.nom@samsi.local"
+                  placeholder="votrenom@samsi.com"
                   className="input-field !pl-10"
                 />
               </div>

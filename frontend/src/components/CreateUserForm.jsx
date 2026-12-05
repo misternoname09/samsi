@@ -119,7 +119,7 @@ export default function CreateUserForm({ onCreated, onCancel }) {
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            placeholder="sarah.diallo@samsi.local"
+            placeholder="votrenom@samsi.com"
             className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-900"
           />
           {fieldErrors.email && <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">{fieldErrors.email}</p>}

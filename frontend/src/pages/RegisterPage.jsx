@@ -132,7 +132,7 @@ export default function RegisterPage() {
                   autoComplete="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="prenom.nom@exemple.fr"
+                  placeholder="votrenom@samsi.com"
                   className="input-field !pl-10"
                 />
               </div>

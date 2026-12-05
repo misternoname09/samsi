@@ -29,9 +29,9 @@ beforeAll(async () => {
   await seedDatabase(prisma, { force: true });
 
   [admin, delegue, ines] = await Promise.all([
-    prisma.user.findUnique({ where: { email: 'nadia.benali@samsi.local' } }),
-    prisma.user.findUnique({ where: { email: 'lucas.moreau@samsi.local' } }),
-    prisma.user.findUnique({ where: { email: 'ines.haddad@samsi.local' } }),
+    prisma.user.findUnique({ where: { email: 'samba@samsi.com' } }),
+    prisma.user.findUnique({ where: { email: 'lucas@samsi.com' } }),
+    prisma.user.findUnique({ where: { email: 'ines@samsi.com' } }),
   ]);
 
   adminToken = signToken(admin);
@@ -118,7 +118,7 @@ describe('Données personnelles — modification de profil et suppression compl�
     // Crée un étudiant dédié au test
     const reg = await request(app).post('/api/auth/register').send({
       nom: 'Compte RGPD',
-      email: 'rgpd.test@samsi.local',
+      email: 'rgpd.test@samsi.com',
       motDePasse: 'Initial2026',
       codeInvitation: DEMO_CLASSE_CODE,
     });

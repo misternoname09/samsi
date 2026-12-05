@@ -54,7 +54,7 @@ describe('Modèle de données et seed de démonstration', () => {
   });
 
   it('hache les mots de passe avec bcrypt et ne les stocke jamais en clair', async () => {
-    const admin = await prisma.user.findUnique({ where: { email: 'nadia.benali@samsi.local' } });
+    const admin = await prisma.user.findUnique({ where: { email: 'samba@samsi.com' } });
     expect(admin).not.toBeNull();
     expect(admin.motDePasseHash).not.toBe(DEMO_PASSWORD);
     expect(admin.motDePasseHash.startsWith('$2')).toBe(true);
@@ -72,12 +72,12 @@ describe('Modèle de données et seed de démonstration', () => {
   it('supprime en cascade les messages et publications d’un utilisateur sans effacer les réponses des autres', async () => {
     const classe = await prisma.classe.findUnique({ where: { codeInvitation: DEMO_CLASSE_CODE } });
     const salon = await prisma.salon.findFirst({ where: { classeId: classe.id, type: SALON_TYPES.GENERAL } });
-    const delegue = await prisma.user.findUnique({ where: { email: 'lucas.moreau@samsi.local' } });
+    const delegue = await prisma.user.findUnique({ where: { email: 'lucas@samsi.com' } });
 
     const tempUser = await prisma.user.create({
       data: {
         nom: 'Compte Temporaire',
-        email: 'temp.delete@samsi.local',
+        email: 'temp.delete@samsi.com',
         motDePasseHash: 'hash',
         role: ROLES.ETUDIANT,
         classeId: classe.id,

@@ -38,9 +38,9 @@ beforeAll(async () => {
   await seedDatabase(prisma, { force: true });
 
   [admin, ines, thomas] = await Promise.all([
-    prisma.user.findUnique({ where: { email: 'nadia.benali@samsi.local' } }),
-    prisma.user.findUnique({ where: { email: 'ines.haddad@samsi.local' } }),
-    prisma.user.findUnique({ where: { email: 'thomas.girard@samsi.local' } }),
+    prisma.user.findUnique({ where: { email: 'samba@samsi.com' } }),
+    prisma.user.findUnique({ where: { email: 'ines@samsi.com' } }),
+    prisma.user.findUnique({ where: { email: 'thomas@samsi.com' } }),
   ]);
 
   adminToken = signToken(admin);
@@ -213,7 +213,7 @@ describe('Partage de fichiers — limites de taille, validation stricte et sécu
     const externe = await prisma.user.create({
       data: {
         nom: 'Externe Fichier',
-        email: 'externe.fichier@samsi.local',
+        email: 'externe.fichier@samsi.com',
         motDePasseHash: 'hash',
         role: ROLES.ETUDIANT,
         classeId: autreClasse.id,

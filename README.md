@@ -49,9 +49,9 @@ Au premier lancement de `npm run dev`, le projet configure tout automatiquement 
 Le script `backend/prisma/seed.js` peuple :
 - **1 classe** : *Master 2 Intelligence Artificielle* — code d'invitation : **`MASTER-IA-2026`**
 - **10 comptes fictifs** *(mot de passe commun de démo : **`Samsi2026!`**)* :
-  - **Administrateur** : `nadia.benali@samsi.local` (Nadia Benali)
-  - **Délégué** : `lucas.moreau@samsi.local` (Lucas Moreau)
-  - **8 étudiants** : `ines.haddad@samsi.local`, `thomas.girard@samsi.local`, `camille.laurent@samsi.local`, `youssef.amrani@samsi.local`, `chloe.petit@samsi.local`, `mehdi.khelifi@samsi.local`, `lea.bernard@samsi.local`, `antoine.roux@samsi.local`
+  - **Administrateur** : `samba@samsi.com` (Samba Sow)
+  - **Délégué** : `lucas@samsi.com` (Lucas Moreau)
+  - **8 étudiants** : `ines@samsi.com`, `thomas@samsi.com`, `camille@samsi.com`, `youssef@samsi.com`, `chloe@samsi.com`, `mehdi@samsi.com`, `lea@samsi.com`, `antoine@samsi.com`
 - **3 salons** : `Général`, `Apprentissage Profond`, `Projet NLP`
 - **10 messages** (réponses, mentions `@nom`, 1 message anonyme, 2 messages privés dont 1 non lu)
 - **2 annonces** (1 épinglée, 1 standard) + **2 publications** (dont 1 anonyme)

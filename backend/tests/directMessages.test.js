@@ -54,10 +54,10 @@ beforeAll(async () => {
   await seedDatabase(prisma, { force: true });
 
   [admin, delegue, ines, thomas] = await Promise.all([
-    prisma.user.findUnique({ where: { email: 'nadia.benali@samsi.local' } }),
-    prisma.user.findUnique({ where: { email: 'lucas.moreau@samsi.local' } }),
-    prisma.user.findUnique({ where: { email: 'ines.haddad@samsi.local' } }),
-    prisma.user.findUnique({ where: { email: 'thomas.girard@samsi.local' } }),
+    prisma.user.findUnique({ where: { email: 'samba@samsi.com' } }),
+    prisma.user.findUnique({ where: { email: 'lucas@samsi.com' } }),
+    prisma.user.findUnique({ where: { email: 'ines@samsi.com' } }),
+    prisma.user.findUnique({ where: { email: 'thomas@samsi.com' } }),
   ]);
 
   adminToken = signToken(admin);
@@ -128,7 +128,7 @@ describe('Messages privés — contrôle d’accès strict', () => {
     const externe = await prisma.user.create({
       data: {
         nom: 'Externe MP',
-        email: 'externe.mp@samsi.local',
+        email: 'externe.mp@samsi.com',
         motDePasseHash: 'hash',
         role: ROLES.ETUDIANT,
         classeId: autreClasse.id,

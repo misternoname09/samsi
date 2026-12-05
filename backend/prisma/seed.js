@@ -7,16 +7,16 @@ export const DEMO_CLASSE_CODE = 'MASTER-IA-2026';
 export const DEMO_PASSWORD = 'Samsi2026!';
 
 const DEMO_USERS = [
-  { nom: 'Nadia Benali', email: 'nadia.benali@samsi.local', role: ROLES.ADMIN },
-  { nom: 'Lucas Moreau', email: 'lucas.moreau@samsi.local', role: ROLES.DELEGUE },
-  { nom: 'Inès Haddad', email: 'ines.haddad@samsi.local', role: ROLES.ETUDIANT },
-  { nom: 'Thomas Girard', email: 'thomas.girard@samsi.local', role: ROLES.ETUDIANT },
-  { nom: 'Camille Laurent', email: 'camille.laurent@samsi.local', role: ROLES.ETUDIANT },
-  { nom: 'Youssef Amrani', email: 'youssef.amrani@samsi.local', role: ROLES.ETUDIANT },
-  { nom: 'Chloé Petit', email: 'chloe.petit@samsi.local', role: ROLES.ETUDIANT },
-  { nom: 'Mehdi Khelifi', email: 'mehdi.khelifi@samsi.local', role: ROLES.ETUDIANT },
-  { nom: 'Léa Bernard', email: 'lea.bernard@samsi.local', role: ROLES.ETUDIANT },
-  { nom: 'Antoine Roux', email: 'antoine.roux@samsi.local', role: ROLES.ETUDIANT },
+  { nom: 'Samba Sow', email: 'samba@samsi.com', role: ROLES.ADMIN },
+  { nom: 'Lucas Moreau', email: 'lucas@samsi.com', role: ROLES.DELEGUE },
+  { nom: 'Inès Haddad', email: 'ines@samsi.com', role: ROLES.ETUDIANT },
+  { nom: 'Thomas Girard', email: 'thomas@samsi.com', role: ROLES.ETUDIANT },
+  { nom: 'Camille Laurent', email: 'camille@samsi.com', role: ROLES.ETUDIANT },
+  { nom: 'Youssef Amrani', email: 'youssef@samsi.com', role: ROLES.ETUDIANT },
+  { nom: 'Chloé Petit', email: 'chloe@samsi.com', role: ROLES.ETUDIANT },
+  { nom: 'Mehdi Khelifi', email: 'mehdi@samsi.com', role: ROLES.ETUDIANT },
+  { nom: 'Léa Bernard', email: 'lea@samsi.com', role: ROLES.ETUDIANT },
+  { nom: 'Antoine Roux', email: 'antoine@samsi.com', role: ROLES.ETUDIANT },
 ];
 
 function joursPlus(nbJours, heure = 18, minute = 0) {

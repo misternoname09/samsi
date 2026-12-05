@@ -13,7 +13,7 @@ let validToken;
 beforeAll(async () => {
   await prisma.classe.deleteMany();
   await seedDatabase(prisma, { force: true });
-  const ines = await prisma.user.findUnique({ where: { email: 'ines.haddad@samsi.local' } });
+  const ines = await prisma.user.findUnique({ where: { email: 'ines@samsi.com' } });
   validToken = signToken(ines);
 
   ({ server, io } = createServer());

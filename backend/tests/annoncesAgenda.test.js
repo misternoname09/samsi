@@ -48,10 +48,10 @@ beforeAll(async () => {
   await seedDatabase(prisma, { force: true });
 
   [admin, delegue, ines, thomas] = await Promise.all([
-    prisma.user.findUnique({ where: { email: 'nadia.benali@samsi.local' } }),
-    prisma.user.findUnique({ where: { email: 'lucas.moreau@samsi.local' } }),
-    prisma.user.findUnique({ where: { email: 'ines.haddad@samsi.local' } }),
-    prisma.user.findUnique({ where: { email: 'thomas.girard@samsi.local' } }),
+    prisma.user.findUnique({ where: { email: 'samba@samsi.com' } }),
+    prisma.user.findUnique({ where: { email: 'lucas@samsi.com' } }),
+    prisma.user.findUnique({ where: { email: 'ines@samsi.com' } }),
+    prisma.user.findUnique({ where: { email: 'thomas@samsi.com' } }),
   ]);
 
   adminToken = signToken(admin);
@@ -251,7 +251,7 @@ describe('Agenda et échéances', () => {
       const externe = await prisma.user.create({
         data: {
           nom: 'Externe Agenda',
-          email: 'externe.agenda@samsi.local',
+          email: 'externe.agenda@samsi.com',
           motDePasseHash: 'hash',
           role: ROLES.DELEGUE,
           classeId: autreClasse.id,

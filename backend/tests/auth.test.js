@@ -25,7 +25,7 @@ describe('Authentification et rôles', () => {
     // Premier compte -> devient ADMIN
     const res1 = await request(app).post('/api/auth/register').send({
       nom: 'Première Utilisatrice',
-      email: 'Premiere@Samsi.Local',
+      email: 'Premiere@Samsi.Com',
       motDePasse: 'MotDePasse123',
       codeInvitation: 'promo-test-01', // casse insensible
     });
@@ -34,7 +34,7 @@ describe('Authentification et rôles', () => {
     expect(res1.body.token).toBeTypeOf('string');
     expect(res1.body.user).toMatchObject({
       nom: 'Première Utilisatrice',
-      email: 'premiere@samsi.local',
+      email: 'premiere@samsi.com',
       role: ROLES.ADMIN,
       classeId: nouvelleClasse.id,
     });
@@ -50,7 +50,7 @@ describe('Authentification et rôles', () => {
     // Deuxième compte -> devient ETUDIANT
     const res2 = await request(app).post('/api/auth/register').send({
       nom: 'Deuxième Étudiant',
-      email: 'deuxieme@samsi.local',
+      email: 'deuxieme@samsi.com',
       motDePasse: 'MotDePasse123',
       codeInvitation: 'PROMO-TEST-01',
     });
@@ -69,7 +69,7 @@ describe('Authentification et rôles', () => {
     // Minimisation : l'étudiant voit son propre email mais pas celui de l'autre membre
     const selfRow = resMembres.body.membres.find((m) => m.id === res2.body.user.id);
     const otherRow = resMembres.body.membres.find((m) => m.id === res1.body.user.id);
-    expect(selfRow.email).toBe('deuxieme@samsi.local');
+    expect(selfRow.email).toBe('deuxieme@samsi.com');
     expect(otherRow.email).toBeUndefined();
 
     // L'admin voit les e-mails des membres de sa classe
@@ -85,7 +85,7 @@ describe('Authentification et rôles', () => {
   it("refuse l'inscription avec un code d'invitation invalide", async () => {
     const res = await request(app).post('/api/auth/register').send({
       nom: 'Intrus',
-      email: 'intrus@samsi.local',
+      email: 'intrus@samsi.com',
       motDePasse: 'MotDePasse123',
       codeInvitation: 'MAUVAIS-CODE',
     });
@@ -104,8 +104,8 @@ describe('Authentification et rôles', () => {
     expect(bad.body.details.length).toBeGreaterThanOrEqual(3);
 
     const dup = await request(app).post('/api/auth/register').send({
-      nom: 'Doublon Nadia',
-      email: 'NADIA.BENALI@SAMSI.LOCAL',
+      nom: 'Doublon Samba',
+      email: 'SAMBA@SAMSI.COM',
       motDePasse: 'MotDePasse123',
       codeInvitation: DEMO_CLASSE_CODE,
     });
@@ -115,7 +115,7 @@ describe('Authentification et rôles', () => {
 
   it('permet la connexion, la consultation du profil (/me) et la déconnexion', async () => {
     const login = await request(app).post('/api/auth/login').send({
-      email: 'ines.haddad@samsi.local',
+      email: 'ines@samsi.com',
       motDePasse: DEMO_PASSWORD,
     });
 
@@ -128,7 +128,7 @@ describe('Authentification et rôles', () => {
       .get('/api/auth/me')
       .set('Authorization', `Bearer ${login.body.token}`);
     expect(me.status).toBe(200);
-    expect(me.body.user.email).toBe('ines.haddad@samsi.local');
+    expect(me.body.user.email).toBe('ines@samsi.com');
 
     const logout = await request(app)
       .post('/api/auth/logout')
@@ -139,11 +139,11 @@ describe('Authentification et rôles', () => {
 
   it("renvoie le même message 401 pour un mauvais mot de passe ou un e-mail inconnu", async () => {
     const r1 = await request(app).post('/api/auth/login').send({
-      email: 'ines.haddad@samsi.local',
+      email: 'ines@samsi.com',
       motDePasse: 'MauvaisMdp99',
     });
     const r2 = await request(app).post('/api/auth/login').send({
-      email: 'inconnu@samsi.local',
+      email: 'inconnu@samsi.com',
       motDePasse: 'MauvaisMdp99',
     });
 
@@ -161,7 +161,7 @@ describe('Authentification et rôles', () => {
     // Crée un compte temporaire puis le supprime : son JWT doit être refusé immédiatement
     const reg = await request(app).post('/api/auth/register').send({
       nom: 'Compte Éphémère',
-      email: 'ephemere@samsi.local',
+      email: 'ephemere@samsi.com',
       motDePasse: 'MotDePasse123',
       codeInvitation: DEMO_CLASSE_CODE,
     });
@@ -177,15 +177,15 @@ describe('Authentification et rôles', () => {
 
   it("applique le contrôle d'accès par rôle (requireRole)", async () => {
     const loginEtudiant = await request(app).post('/api/auth/login').send({
-      email: 'ines.haddad@samsi.local',
+      email: 'ines@samsi.com',
       motDePasse: DEMO_PASSWORD,
     });
     const loginDelegue = await request(app).post('/api/auth/login').send({
-      email: 'lucas.moreau@samsi.local',
+      email: 'lucas@samsi.com',
       motDePasse: DEMO_PASSWORD,
     });
     const loginAdmin = await request(app).post('/api/auth/login').send({
-      email: 'nadia.benali@samsi.local',
+      email: 'samba@samsi.com',
       motDePasse: DEMO_PASSWORD,
     });
 
@@ -225,21 +225,21 @@ describe('Authentification et rôles', () => {
 
   it("permet à l'administrateur de créer un compte utilisateur avec un rôle choisi, et interdit cette action aux autres", async () => {
     const loginAdmin = await request(app).post('/api/auth/login').send({
-      email: 'nadia.benali@samsi.local',
+      email: 'samba@samsi.com',
       motDePasse: DEMO_PASSWORD,
     });
     const loginDelegue = await request(app).post('/api/auth/login').send({
-      email: 'lucas.moreau@samsi.local',
+      email: 'lucas@samsi.com',
       motDePasse: DEMO_PASSWORD,
     });
     const loginEtudiant = await request(app).post('/api/auth/login').send({
-      email: 'ines.haddad@samsi.local',
+      email: 'ines@samsi.com',
       motDePasse: DEMO_PASSWORD,
     });
 
     const payload = {
       nom: 'Sarah Diallo',
-      email: 'sarah.diallo@samsi.local',
+      email: 'sarah@samsi.com',
       motDePasse: 'Secret2026',
       role: ROLES.DELEGUE,
     };
@@ -262,14 +262,14 @@ describe('Authentification et rôles', () => {
     expect(created.status).toBe(201);
     expect(created.body.user).toMatchObject({
       nom: 'Sarah Diallo',
-      email: 'sarah.diallo@samsi.local',
+      email: 'sarah@samsi.com',
       role: ROLES.DELEGUE,
     });
     expect(created.body.user.motDePasseHash).toBeUndefined();
 
     // Le compte créé peut se connecter immédiatement
     const loginNew = await request(app).post('/api/auth/login').send({
-      email: 'sarah.diallo@samsi.local',
+      email: 'sarah@samsi.com',
       motDePasse: 'Secret2026',
     });
     expect(loginNew.status).toBe(200);
