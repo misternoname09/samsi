@@ -16,6 +16,11 @@ const schema = z.object({
   STORAGE_DRIVER: z.enum(['disk', 's3']).default('disk'),
   UPLOAD_DIR: z.string().default('./uploads'),
   MAX_FILE_SIZE_MB: z.coerce.number().positive().default(20),
+  S3_BUCKET: z.string().optional(),
+  S3_REGION: z.string().optional(),
+  S3_ENDPOINT: z.string().optional(),
+  S3_ACCESS_KEY_ID: z.string().optional(),
+  S3_SECRET_ACCESS_KEY: z.string().optional(),
 });
 
 const parsed = schema.safeParse(process.env);
@@ -39,5 +44,13 @@ export const config = Object.freeze({
     driver: env.STORAGE_DRIVER,
     uploadDir: env.UPLOAD_DIR,
     maxFileSize: env.MAX_FILE_SIZE_MB * 1024 * 1024,
+    maxFileSizeMb: env.MAX_FILE_SIZE_MB,
+    s3: {
+      bucket: env.S3_BUCKET,
+      region: env.S3_REGION,
+      endpoint: env.S3_ENDPOINT,
+      accessKeyId: env.S3_ACCESS_KEY_ID,
+      secretAccessKey: env.S3_SECRET_ACCESS_KEY,
+    },
   },
 });

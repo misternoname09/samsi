@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
-import { Hash, LogOut, Mail, Menu, Moon, Shield, Sun, X } from 'lucide-react';
+import { FolderOpen, Hash, LogOut, Mail, Menu, Moon, Shield, Sun, X } from 'lucide-react';
 import { useTheme } from '../hooks/useTheme.js';
 import { useAuth } from '../hooks/useAuth.js';
 import { useUnreadDms } from '../hooks/useUnreadDms.js';
@@ -62,6 +62,9 @@ export default function Header() {
                       </span>
                     )}
                   </span>
+                </NavLink>
+                <NavLink to="/fichiers" className={navLinkClass}>
+                  Fichiers
                 </NavLink>
               </>
             )}
@@ -165,6 +168,12 @@ export default function Header() {
                         {unreadDms}
                       </span>
                     )}
+                  </span>
+                </NavLink>
+                <NavLink to="/fichiers" className={navLinkClass} onClick={() => setMenuOpen(false)}>
+                  <span className="inline-flex items-center gap-1.5">
+                    <FolderOpen className="h-4 w-4" aria-hidden="true" />
+                    Fichiers
                   </span>
                 </NavLink>
                 <NavLink to="/confidentialite" className={navLinkClass} onClick={() => setMenuOpen(false)}>

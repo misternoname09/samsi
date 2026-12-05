@@ -8,6 +8,7 @@ export default defineConfig({
     env: {
       NODE_ENV: 'test',
       DATABASE_URL: 'file:./test.db',
+      UPLOAD_DIR: './uploads-test',
       JWT_SECRET: 'secret-de-test-uniquement-pour-vitest-0123456789',
     },
   },

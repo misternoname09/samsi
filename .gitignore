@@ -11,6 +11,7 @@ coverage/
 *.db
 *.db-journal
 backend/uploads/
+backend/uploads-test/
 
 # Divers
 .DS_Store

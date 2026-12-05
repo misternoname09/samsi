@@ -1,15 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   AlertCircle,
   ArrowLeft,
   BookOpen,
   ChevronUp,
   CornerUpLeft,
+  Download,
   Eye,
   EyeOff,
   FolderKanban,
+  FolderOpen,
   Hash,
+  Paperclip,
   Plus,
   Send,
   Trash2,
@@ -19,6 +22,13 @@ import { useAuth } from '../hooks/useAuth.js';
 import { api } from '../lib/api.js';
 import { socket } from '../lib/socket.js';
 import { getRoleMeta } from '../lib/roles.js';
+import {
+  ACCEPT_FILES,
+  downloadAuthenticatedFile,
+  formatFileSize,
+  getFileBadge,
+  validateFileClient,
+} from '../lib/files.js';
 import MessageText from '../components/MessageText.jsx';
 
 const SALON_ICON = {
@@ -101,6 +111,7 @@ export default function SalonsPage() {
   const [texte, setTexte] = useState('');
   const [anonyme, setAnonyme] = useState(false);
   const [replyTo, setReplyTo] = useState(null);
+  const [attachedFile, setAttachedFile] = useState(null);
   const [sending, setSending] = useState(false);
   const [typingUsers, setTypingUsers] = useState({});
 
@@ -111,6 +122,7 @@ export default function SalonsPage() {
   const messagesContainerRef = useRef(null);
   const bottomRef = useRef(null);
   const inputRef = useRef(null);
+  const fileInputRef = useRef(null);
   const typingTimerRef = useRef(null);
   const isTypingRef = useRef(false);
 
@@ -396,42 +408,81 @@ export default function SalonsPage() {
     }
   }
 
+  function handleAttachChange(e) {
+    const file = e.target.files?.[0] ?? null;
+    setActionError('');
+    if (!file) {
+      setAttachedFile(null);
+      return;
+    }
+    const validationErr = validateFileClient(file);
+    if (validationErr) {
+      setActionError(validationErr);
+      setAttachedFile(null);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      return;
+    }
+    setAttachedFile(file);
+  }
+
+  async function handleDownloadFile(fichier) {
+    setActionError('');
+    try {
+      await downloadAuthenticatedFile(fichier.id, fichier.nom);
+    } catch (err) {
+      setActionError(err.message);
+    }
+  }
+
   async function handleSendMessage(e) {
     e?.preventDefault();
     const trimmed = texte.trim();
-    if (!trimmed || !routeSalonId || sending) return;
+    if ((!trimmed && !attachedFile) || !routeSalonId || sending) return;
 
     setSending(true);
     setActionError('');
     emitTypingSignal(false);
 
-    const payload = {
-      salonId: routeSalonId,
-      texte: trimmed,
-      parentId: replyTo?.id ?? null,
-      anonyme,
-    };
-
     try {
       let createdMsg;
-      if (socket.connected) {
-        const ack = await new Promise((resolve) => {
-          socket.timeout(4000).emit('message:send', payload, (err, res) => {
-            if (err) resolve({ ok: false, fallback: true });
-            else resolve(res);
-          });
+      if (attachedFile) {
+        const formData = new FormData();
+        formData.append('fichier', attachedFile);
+        if (trimmed) formData.append('texte', trimmed);
+        if (anonyme) formData.append('anonyme', 'true');
+        const data = await api(`/fichiers/salon/${routeSalonId}`, {
+          method: 'POST',
+          body: formData,
         });
-        if (ack?.ok) {
-          createdMsg = ack.message;
-        } else if (ack?.fallback) {
+        createdMsg = data.message;
+        setAttachedFile(null);
+        if (fileInputRef.current) fileInputRef.current.value = '';
+      } else {
+        const payload = {
+          salonId: routeSalonId,
+          texte: trimmed,
+          parentId: replyTo?.id ?? null,
+          anonyme,
+        };
+        if (socket.connected) {
+          const ack = await new Promise((resolve) => {
+            socket.timeout(4000).emit('message:send', payload, (err, res) => {
+              if (err) resolve({ ok: false, fallback: true });
+              else resolve(res);
+            });
+          });
+          if (ack?.ok) {
+            createdMsg = ack.message;
+          } else if (ack?.fallback) {
+            const data = await api(`/salons/${routeSalonId}/messages`, { method: 'POST', body: payload });
+            createdMsg = data.message;
+          } else {
+            throw new Error(ack?.error ?? "Impossible d'envoyer le message.");
+          }
+        } else {
           const data = await api(`/salons/${routeSalonId}/messages`, { method: 'POST', body: payload });
           createdMsg = data.message;
-        } else {
-          throw new Error(ack?.error ?? "Impossible d'envoyer le message.");
         }
-      } else {
-        const data = await api(`/salons/${routeSalonId}/messages`, { method: 'POST', body: payload });
-        createdMsg = data.message;
       }
 
       if (createdMsg) {
@@ -645,12 +696,21 @@ export default function SalonsPage() {
                     </p>
                   </div>
                 </div>
-                {isAdmin && (
-                  <span className="hidden items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-semibold text-amber-900 sm:inline-flex dark:bg-amber-950/60 dark:text-amber-300">
-                    <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                    Vue admin (auteurs anonymes visibles)
-                  </span>
-                )}
+                <div className="flex items-center gap-2">
+                  <Link
+                    to={`/fichiers/${activeSalon.id}`}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                  >
+                    <FolderOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span className="hidden sm:inline">Fichiers</span>
+                  </Link>
+                  {isAdmin && (
+                    <span className="hidden items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-semibold text-amber-900 lg:inline-flex dark:bg-amber-950/60 dark:text-amber-300">
+                      <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                      Vue admin
+                    </span>
+                  )}
+                </div>
               </div>
 
               {error && (
@@ -767,6 +827,31 @@ export default function SalonsPage() {
                           <div className="mt-0.5">
                             <MessageText texte={msg.texte} memberNames={memberNames} currentUserName={user.nom} />
                           </div>
+
+                          {msg.fichiers?.length > 0 && (
+                            <div className="mt-2 flex flex-wrap gap-2">
+                              {msg.fichiers.map((f) => {
+                                const badge = getFileBadge(f.type, f.nom);
+                                return (
+                                  <button
+                                    key={f.id}
+                                    type="button"
+                                    onClick={() => handleDownloadFile(f)}
+                                    className="inline-flex max-w-full items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-left text-xs shadow-2xs transition hover:border-indigo-300 hover:bg-indigo-50/40 dark:border-slate-700 dark:bg-slate-900 dark:hover:border-indigo-700"
+                                  >
+                                    <span className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold ${badge.className}`}>
+                                      {badge.label}
+                                    </span>
+                                    <span className="min-w-0 truncate font-medium text-slate-800 dark:text-slate-100">
+                                      {f.nom}
+                                    </span>
+                                    <span className="shrink-0 text-slate-400">({formatFileSize(f.taille)})</span>
+                                    <Download className="h-3.5 w-3.5 shrink-0 text-indigo-600 dark:text-indigo-400" />
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
                         </div>
 
                         {/* Actions message */}
@@ -870,7 +955,53 @@ export default function SalonsPage() {
                   </div>
                 )}
 
+                {attachedFile && (
+                  <div className="mb-2 flex items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50/70 px-3 py-1.5 text-xs dark:border-emerald-900/60 dark:bg-emerald-950/40">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <Paperclip className="h-3.5 w-3.5 shrink-0 text-emerald-700 dark:text-emerald-300" />
+                      <span className="truncate font-medium text-emerald-900 dark:text-emerald-200">
+                        {attachedFile.name}
+                      </span>
+                      <span className="shrink-0 text-emerald-700/80 dark:text-emerald-300/80">
+                        ({formatFileSize(attachedFile.size)})
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAttachedFile(null);
+                        if (fileInputRef.current) fileInputRef.current.value = '';
+                      }}
+                      className="rounded p-0.5 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+                      aria-label="Retirer la pièce jointe"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                )}
+
                 <form onSubmit={handleSendMessage} className="flex items-end gap-2">
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept={ACCEPT_FILES}
+                    onChange={handleAttachChange}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    title="Joindre un fichier (PDF, Word, PowerPoint, image — 20 Mo max)"
+                    aria-label="Joindre un fichier"
+                    className={`shrink-0 rounded-xl border p-2.5 transition ${
+                      attachedFile
+                        ? 'border-emerald-400 bg-emerald-100 text-emerald-900 dark:border-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-200'
+                        : 'border-slate-300 text-slate-500 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    <Paperclip className="h-4 w-4" aria-hidden="true" />
+                  </button>
+
                   <button
                     type="button"
                     onClick={() => {
@@ -911,7 +1042,7 @@ export default function SalonsPage() {
 
                   <button
                     type="submit"
-                    disabled={!texte.trim() || sending}
+                    disabled={(!texte.trim() && !attachedFile) || sending}
                     aria-label="Envoyer le message"
                     className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
                   >

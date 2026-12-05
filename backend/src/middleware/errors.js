@@ -1,4 +1,5 @@
 import { ZodError } from 'zod';
+import multer from 'multer';
 import { AppError } from '../utils/AppError.js';
 import { config } from '../config/env.js';
 
@@ -7,6 +8,17 @@ export function notFound(req, _res, next) {
 }
 
 export function errorHandler(err, _req, res, _next) {
+  if (err instanceof multer.MulterError) {
+    if (err.code === 'LIMIT_FILE_SIZE') {
+      return res.status(413).json({
+        error: `Le fichier dépasse la taille maximale autorisée de ${config.storage.maxFileSizeMb} Mo.`,
+      });
+    }
+    return res.status(400).json({
+      error: "Erreur lors de la réception du fichier (vérifiez le champ 'fichier').",
+    });
+  }
+
   if (err instanceof ZodError) {
     return res.status(400).json({
       error: 'Données invalides.',

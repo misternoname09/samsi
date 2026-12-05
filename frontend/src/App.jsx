@@ -7,6 +7,7 @@ import RegisterPage from './pages/RegisterPage.jsx';
 import DashboardPage from './pages/DashboardPage.jsx';
 import SalonsPage from './pages/SalonsPage.jsx';
 import MessagesPage from './pages/MessagesPage.jsx';
+import FichiersPage from './pages/FichiersPage.jsx';
 import PrivacyPage from './pages/PrivacyPage.jsx';
 
 export default function App() {
@@ -71,6 +72,22 @@ export default function App() {
                 element={
                   <ProtectedRoute>
                     <MessagesPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/fichiers"
+                element={
+                  <ProtectedRoute>
+                    <FichiersPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/fichiers/:salonId"
+                element={
+                  <ProtectedRoute>
+                    <FichiersPage />
                   </ProtectedRoute>
                 }
               />

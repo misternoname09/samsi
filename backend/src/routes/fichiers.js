@@ -1,0 +1,250 @@
+import { randomUUID } from 'node:crypto';
+import { Router } from 'express';
+import multer from 'multer';
+import { prisma } from '../db/prisma.js';
+import { ROLES } from '../db/constants.js';
+import { config } from '../config/env.js';
+import { authenticate } from '../middleware/auth.js';
+import { AppError } from '../utils/AppError.js';
+import { storage } from '../storage/index.js';
+import { validateUploadedFile } from '../storage/validation.js';
+import { assertSalonAccess, emitSalonMessage, MESSAGE_INCLUDE } from '../services/messages.js';
+import { serializeMessage } from '../utils/serializers.js';
+
+const router = Router();
+router.use(authenticate);
+
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: {
+    fileSize: config.storage.maxFileSize,
+    files: 1,
+  },
+});
+
+const FICHIER_INCLUDE = {
+  auteur: { select: { id: true, nom: true, role: true } },
+  salon: { select: { id: true, nom: true, type: true, classeId: true } },
+  message: { select: { id: true, anonyme: true } },
+};
+
+function serializeFichier(fichier, viewer) {
+  const isAdmin = viewer?.role === ROLES.ADMIN;
+  const anonyme = Boolean(fichier.message?.anonyme);
+  const auteurMasque = anonyme && !isAdmin;
+  const estMoi = viewer?.id ? fichier.auteurId === viewer.id : false;
+
+  return {
+    id: fichier.id,
+    nom: fichier.nom,
+    taille: fichier.taille,
+    type: fichier.type,
+    salonId: fichier.salonId,
+    salon: fichier.salon
+      ? { id: fichier.salon.id, nom: fichier.salon.nom, type: fichier.salon.type }
+      : null,
+    messageId: fichier.messageId ?? null,
+    anonyme,
+    auteurMasque,
+    estMoi,
+    auteurId: auteurMasque ? null : fichier.auteurId,
+    auteur: auteurMasque
+      ? { id: null, nom: 'Anonyme', role: null }
+      : fichier.auteur
+        ? { id: fichier.auteur.id, nom: fichier.auteur.nom, role: fichier.auteur.role }
+        : { id: null, nom: 'Utilisateur supprimé', role: null },
+    createdAt: fichier.createdAt,
+  };
+}
+
+async function preCheckSalonAccess(req, _res, next) {
+  await assertSalonAccess(req.params.salonId, req.user);
+  next();
+}
+
+/**
+ * GET /api/fichiers?salonId=...
+ * Liste les fichiers partagés dans la classe (ou dans un salon précis).
+ */
+router.get('/', async (req, res) => {
+  const { salonId } = req.query;
+
+  if (typeof salonId === 'string' && salonId.trim()) {
+    await assertSalonAccess(salonId.trim(), req.user);
+  }
+
+  const fichiers = await prisma.fichier.findMany({
+    where: {
+      salon: { classeId: req.user.classeId },
+      ...(typeof salonId === 'string' && salonId.trim() ? { salonId: salonId.trim() } : {}),
+    },
+    include: FICHIER_INCLUDE,
+    orderBy: { createdAt: 'desc' },
+  });
+
+  res.json({
+    fichiers: fichiers.map((f) => serializeFichier(f, req.user)),
+  });
+});
+
+/**
+ * POST /api/fichiers/salon/:salonId
+ * Envoie un fichier dans un salon (max 20 Mo, PDF / Word / PowerPoint / images).
+ * Crée un message associé dans le salon afin que le fichier apparaisse dans le fil en temps réel.
+ */
+router.post('/salon/:salonId', preCheckSalonAccess, upload.single('fichier'), async (req, res) => {
+  const salonId = req.params.salonId;
+  const { safeName, extension, mimeType } = validateUploadedFile(req.file, config.storage.maxFileSize);
+
+  const rawTexte = typeof req.body?.texte === 'string' ? req.body.texte.trim() : '';
+  if (rawTexte.length > 4000) {
+    throw AppError.badRequest('Le commentaire ne peut pas dépasser 4 000 caractères.');
+  }
+  const anonyme = req.body?.anonyme === 'true' || req.body?.anonyme === true;
+
+  const storageKey = `${salonId}/${randomUUID()}${extension}`;
+  await storage.save({
+    key: storageKey,
+    buffer: req.file.buffer,
+    contentType: mimeType,
+  });
+
+  let created;
+  try {
+    created = await prisma.$transaction(async (tx) => {
+      const message = await tx.message.create({
+        data: {
+          auteurId: req.user.id,
+          salonId,
+          texte: rawTexte || `Fichier partagé : ${safeName}`,
+          anonyme,
+        },
+      });
+
+      const fichier = await tx.fichier.create({
+        data: {
+          nom: safeName,
+          taille: req.file.size,
+          type: mimeType,
+          auteurId: req.user.id,
+          salonId,
+          messageId: message.id,
+          chemin: storageKey,
+        },
+        include: FICHIER_INCLUDE,
+      });
+
+      const fullMessage = await tx.message.findUnique({
+        where: { id: message.id },
+        include: MESSAGE_INCLUDE,
+      });
+
+      return { fichier, message: fullMessage };
+    });
+  } catch (err) {
+    // Nettoie le fichier stocké si la transaction base de données échoue
+    await storage.delete(storageKey).catch(() => {});
+    throw err;
+  }
+
+  const io = req.app.locals.io;
+  if (io) {
+    emitSalonMessage(io, created.message);
+    if (anonyme) {
+      io.to(`classe:${req.user.classeId}:admin`).emit(
+        'fichier:new',
+        serializeFichier(created.fichier, { role: ROLES.ADMIN, id: null }),
+      );
+      io.to(`classe:${req.user.classeId}:members`).emit(
+        'fichier:new',
+        serializeFichier(created.fichier, { role: ROLES.ETUDIANT, id: null }),
+      );
+    } else {
+      io.to(`classe:${req.user.classeId}`).emit(
+        'fichier:new',
+        serializeFichier(created.fichier, { role: ROLES.ETUDIANT, id: null }),
+      );
+    }
+  }
+
+  res.status(201).json({
+    fichier: serializeFichier(created.fichier, req.user),
+    message: serializeMessage(created.message, req.user),
+  });
+});
+
+/**
+ * GET /api/fichiers/:fichierId/download
+ * Téléchargement contrôlé (authentifié et cloisonné à la classe).
+ */
+router.get('/:fichierId/download', async (req, res) => {
+  const fichier = await prisma.fichier.findUnique({
+    where: { id: req.params.fichierId },
+    include: { salon: { select: { classeId: true } } },
+  });
+
+  if (!fichier) {
+    throw AppError.notFound('Fichier introuvable.');
+  }
+  if (fichier.salon.classeId !== req.user.classeId) {
+    throw AppError.forbidden("Vous n'avez pas accès à ce fichier.");
+  }
+
+  const stream = await storage.getStream(fichier.chemin);
+
+  const asciiFallback = fichier.nom.replace(/[^\x20-\x7E]/g, '_').replace(/["\\]/g, '_');
+  const utf8Encoded = encodeURIComponent(fichier.nom);
+
+  res.setHeader('Content-Type', fichier.type);
+  res.setHeader('Content-Length', String(fichier.taille));
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader(
+    'Content-Disposition',
+    `attachment; filename="${asciiFallback}"; filename*=UTF-8''${utf8Encoded}`,
+  );
+
+  stream.on('error', () => {
+    if (!res.headersSent) {
+      res.status(500).json({ error: 'Impossible de lire le fichier.' });
+    } else {
+      res.destroy();
+    }
+  });
+
+  stream.pipe(res);
+});
+
+/**
+ * DELETE /api/fichiers/:fichierId
+ * Supprime un fichier (autorisé à son auteur ou à l'administrateur de la classe).
+ */
+router.delete('/:fichierId', async (req, res) => {
+  const fichier = await prisma.fichier.findUnique({
+    where: { id: req.params.fichierId },
+    include: { salon: { select: { classeId: true } } },
+  });
+
+  if (!fichier) {
+    throw AppError.notFound('Fichier introuvable.');
+  }
+  if (fichier.salon.classeId !== req.user.classeId) {
+    throw AppError.forbidden("Vous n'avez pas accès à ce fichier.");
+  }
+
+  const canDelete = fichier.auteurId === req.user.id || req.user.role === ROLES.ADMIN;
+  if (!canDelete) {
+    throw AppError.forbidden('Vous ne pouvez supprimer que les fichiers que vous avez déposés.');
+  }
+
+  await prisma.fichier.delete({ where: { id: fichier.id } });
+  await storage.delete(fichier.chemin).catch(() => {});
+
+  req.app.locals.io?.to(`classe:${req.user.classeId}`).emit('fichier:deleted', {
+    id: fichier.id,
+    salonId: fichier.salonId,
+  });
+
+  res.json({ message: 'Fichier supprimé.' });
+});
+
+export default router;
