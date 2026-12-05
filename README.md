@@ -22,18 +22,32 @@ Plateforme web de communication pour la classe du Master IA : salons de discussi
 
 ```bash
 npm install     # installe frontend + backend (workspaces npm)
-npm run dev     # lance l'API (port 4000) et le frontend (port 5173)
+npm run dev     # crée .env, initialise la base SQLite + démo, puis lance API (4000) et frontend (5173)
 ```
 
 Ouvrez ensuite http://localhost:5173.
 
-Au premier `npm run dev`, le fichier `backend/.env` est créé automatiquement à partir de `backend/.env.example` avec un secret JWT aléatoire. **Ne versionnez jamais `.env`.**
+Au premier `npm run dev` :
+1. `backend/.env` est créé automatiquement à partir de `backend/.env.example` avec un secret JWT aléatoire (**ne versionnez jamais `.env`**).
+2. La base SQLite locale (`backend/prisma/dev.db`) est migrée et peuplée avec les données de démonstration.
+
+## Comptes de démonstration (seed)
+
+- **Classe** : Master 2 Intelligence Artificielle — code d'invitation : `MASTER-IA-2026`
+- **Mot de passe commun (démo uniquement)** : `Samsi2026!`
+- **Administrateur** : `nadia.benali@samsi.local`
+- **Délégué** : `lucas.moreau@samsi.local`
+- **Étudiants (8 comptes)** : `ines.haddad@samsi.local`, `thomas.girard@samsi.local`, `camille.laurent@samsi.local`, `youssef.amrani@samsi.local`, `chloe.petit@samsi.local`, `mehdi.khelifi@samsi.local`, `lea.bernard@samsi.local`, `antoine.roux@samsi.local`
 
 ## Scripts utiles (à la racine)
 
 | Commande | Rôle |
 |---|---|
-| `npm run dev` | Développement : API + frontend avec rechargement automatique |
+| `npm run setup` | Crée `.env`, génère Prisma, applique les migrations et lance le seed |
+| `npm run dev` | Développement : initialise la base si besoin, puis lance API + frontend |
+| `npm run db:seed` | Peuple la base de démonstration (ajouter `-- --force` pour réinitialiser) |
+| `npm run db:migrate` | Crée/applique une migration Prisma en local |
+| `npm run db:studio` | Ouvre Prisma Studio pour inspecter la base |
 | `npm test` | Tests automatiques du backend (Vitest + Supertest) |
 | `npm run lint` | Analyse statique (ESLint) |
 | `npm run build` | Compile le frontend dans `frontend/dist` |

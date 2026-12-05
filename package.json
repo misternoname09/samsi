@@ -11,12 +11,20 @@
     "node": ">=20.12"
   },
   "scripts": {
-    "predev": "node scripts/ensure-env.mjs",
+    "setup": "node scripts/ensure-env.mjs && npm run db:setup -w backend",
+    "predev": "node scripts/ensure-env.mjs && node scripts/ensure-db.mjs",
     "dev": "concurrently -k -n api,web -c blue,magenta \"npm run dev -w backend\" \"npm run dev -w frontend\"",
+    "db:migrate": "npm run db:migrate -w backend",
+    "db:seed": "npm run db:seed -w backend",
+    "db:reset": "npm run db:reset -w backend",
+    "db:studio": "npm run db:studio -w backend",
     "test": "npm run test -w backend",
     "lint": "npm run lint -w backend && npm run lint -w frontend",
     "build": "npm run build -w frontend",
     "start": "npm run start -w backend"
+  },
+  "overrides": {
+    "ws": "^8.23.1"
   },
   "devDependencies": {
     "concurrently": "^10.1.0"

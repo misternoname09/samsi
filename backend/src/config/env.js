@@ -9,6 +9,7 @@ dotenv.config({ path: fileURLToPath(new URL('../../.env', import.meta.url)), qui
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().positive().default(4000),
+  DATABASE_URL: z.string().min(1, 'DATABASE_URL est obligatoire'),
   CLIENT_ORIGIN: z.string().default('http://localhost:5173'),
   JWT_SECRET: z.string().min(32, 'JWT_SECRET doit contenir au moins 32 caractères'),
   JWT_EXPIRES_IN: z.string().default('7d'),
@@ -31,6 +32,7 @@ export const config = Object.freeze({
   isProd: env.NODE_ENV === 'production',
   isTest: env.NODE_ENV === 'test',
   port: env.PORT,
+  databaseUrl: env.DATABASE_URL,
   clientOrigin: env.CLIENT_ORIGIN.split(',').map((o) => o.trim()),
   jwt: { secret: env.JWT_SECRET, expiresIn: env.JWT_EXPIRES_IN },
   storage: {

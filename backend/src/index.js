@@ -1,5 +1,6 @@
 import { config } from './config/env.js';
 import { createServer } from './server.js';
+import { disconnectPrisma } from './db/prisma.js';
 
 const { server, io } = createServer();
 
@@ -10,7 +11,10 @@ server.listen(config.port, () => {
 function shutdown(signal) {
   console.log(`${signal} reçu, arrêt du serveur…`);
   io.close();
-  server.close(() => process.exit(0));
+  server.close(async () => {
+    await disconnectPrisma().catch(() => {});
+    process.exit(0);
+  });
   setTimeout(() => process.exit(1), 10_000).unref();
 }
 

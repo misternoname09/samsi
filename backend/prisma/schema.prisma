@@ -1,0 +1,154 @@
+// Schéma Prisma principal (SQLite en développement local).
+// Le schéma PostgreSQL de production (schema.postgresql.prisma) est généré
+// automatiquement via `npm run db:sync-pg -w backend`.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Classe {
+  id             String   @id @default(cuid())
+  nom            String
+  codeInvitation String   @unique
+  createdAt      DateTime @default(now())
+
+  users        User[]
+  salons       Salon[]
+  evenements   Evenement[]
+  annonces     Annonce[]
+  publications Publication[]
+}
+
+model User {
+  id             String   @id @default(cuid())
+  nom            String
+  email          String   @unique
+  motDePasseHash String
+  /// Valeurs autorisées : "ETUDIANT" | "DELEGUE" | "ADMIN"
+  role           String   @default("ETUDIANT")
+  classeId       String
+  createdAt      DateTime @default(now())
+
+  classe          Classe        @relation(fields: [classeId], references: [id], onDelete: Cascade)
+  messagesEnvoyes Message[]     @relation("MessagesEnvoyes")
+  messagesRecus   Message[]     @relation("MessagesRecus")
+  fichiers        Fichier[]
+  evenements      Evenement[]
+  annonces        Annonce[]
+  publications    Publication[]
+
+  @@index([classeId])
+}
+
+model Salon {
+  id        String   @id @default(cuid())
+  nom       String
+  /// Valeurs autorisées : "GENERAL" | "MATIERE" | "PROJET"
+  type      String   @default("MATIERE")
+  classeId  String
+  createdAt DateTime @default(now())
+
+  classe   Classe    @relation(fields: [classeId], references: [id], onDelete: Cascade)
+  messages Message[]
+  fichiers Fichier[]
+
+  @@unique([classeId, nom])
+  @@index([classeId])
+}
+
+model Message {
+  id             String    @id @default(cuid())
+  auteurId       String
+  salonId        String?
+  destinataireId String?
+  texte          String
+  parentId       String?
+  /// Si true, l'auteur est masqué pour les étudiants et délégués (toujours visible pour l'ADMIN)
+  anonyme        Boolean   @default(false)
+  /// Date de lecture (utilisée pour les messages privés)
+  luAt           DateTime?
+  createdAt      DateTime  @default(now())
+
+  auteur       User      @relation("MessagesEnvoyes", fields: [auteurId], references: [id], onDelete: Cascade)
+  salon        Salon?    @relation(fields: [salonId], references: [id], onDelete: Cascade)
+  destinataire User?     @relation("MessagesRecus", fields: [destinataireId], references: [id], onDelete: Cascade)
+  parent       Message?  @relation("MessageReponses", fields: [parentId], references: [id], onDelete: SetNull)
+  reponses     Message[] @relation("MessageReponses")
+  fichiers     Fichier[]
+
+  @@index([salonId, createdAt])
+  @@index([auteurId, destinataireId, createdAt])
+  @@index([destinataireId, luAt])
+}
+
+model Fichier {
+  id        String   @id @default(cuid())
+  nom       String
+  taille    Int
+  type      String
+  auteurId  String
+  salonId   String
+  messageId String?
+  chemin    String
+  createdAt DateTime @default(now())
+
+  auteur  User     @relation(fields: [auteurId], references: [id], onDelete: Cascade)
+  salon   Salon    @relation(fields: [salonId], references: [id], onDelete: Cascade)
+  message Message? @relation(fields: [messageId], references: [id], onDelete: SetNull)
+
+  @@index([salonId, createdAt])
+  @@index([auteurId])
+}
+
+model Evenement {
+  id          String   @id @default(cuid())
+  titre       String
+  date        DateTime
+  description String   @default("")
+  classeId    String
+  createurId  String
+  createdAt   DateTime @default(now())
+
+  classe   Classe @relation(fields: [classeId], references: [id], onDelete: Cascade)
+  createur User   @relation(fields: [createurId], references: [id], onDelete: Cascade)
+
+  @@index([classeId, date])
+}
+
+model Annonce {
+  id        String   @id @default(cuid())
+  titre     String
+  texte     String
+  auteurId  String
+  classeId  String
+  epinglee  Boolean  @default(false)
+  /// Si true, l'auteur est masqué pour les étudiants et délégués (toujours visible pour l'ADMIN)
+  anonyme   Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  auteur User   @relation(fields: [auteurId], references: [id], onDelete: Cascade)
+  classe Classe @relation(fields: [classeId], references: [id], onDelete: Cascade)
+
+  @@index([classeId, epinglee, createdAt])
+}
+
+model Publication {
+  id        String   @id @default(cuid())
+  titre     String
+  texte     String
+  auteurId  String
+  classeId  String
+  /// Si true, l'auteur est masqué pour les étudiants et délégués (toujours visible pour l'ADMIN)
+  anonyme   Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  auteur User   @relation(fields: [auteurId], references: [id], onDelete: Cascade)
+  classe Classe @relation(fields: [classeId], references: [id], onDelete: Cascade)
+
+  @@index([classeId, createdAt])
+}

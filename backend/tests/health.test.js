@@ -5,10 +5,10 @@ import { createApp } from '../src/app.js';
 const app = createApp();
 
 describe('Socle API', () => {
-  it('GET /api/health répond ok', async () => {
+  it('GET /api/health répond ok avec la base de données', async () => {
     const res = await request(app).get('/api/health');
     expect(res.status).toBe(200);
-    expect(res.body).toMatchObject({ status: 'ok', service: 'SAMSI' });
+    expect(res.body).toMatchObject({ status: 'ok', service: 'SAMSI', db: 'ok' });
   });
 
   it('renvoie une 404 en français pour une route inconnue', async () => {
