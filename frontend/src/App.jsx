@@ -8,6 +8,8 @@ import DashboardPage from './pages/DashboardPage.jsx';
 import SalonsPage from './pages/SalonsPage.jsx';
 import MessagesPage from './pages/MessagesPage.jsx';
 import FichiersPage from './pages/FichiersPage.jsx';
+import AnnoncesPage from './pages/AnnoncesPage.jsx';
+import AgendaPage from './pages/AgendaPage.jsx';
 import PrivacyPage from './pages/PrivacyPage.jsx';
 
 export default function App() {
@@ -88,6 +90,22 @@ export default function App() {
                 element={
                   <ProtectedRoute>
                     <FichiersPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/annonces"
+                element={
+                  <ProtectedRoute>
+                    <AnnoncesPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/agenda"
+                element={
+                  <ProtectedRoute>
+                    <AgendaPage />
                   </ProtectedRoute>
                 }
               />

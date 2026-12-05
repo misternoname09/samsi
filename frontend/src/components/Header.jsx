@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
-import { FolderOpen, Hash, LogOut, Mail, Menu, Moon, Shield, Sun, X } from 'lucide-react';
+import { Calendar, FolderOpen, Hash, LogOut, Mail, Megaphone, Menu, Moon, Shield, Sun, X } from 'lucide-react';
 import { useTheme } from '../hooks/useTheme.js';
 import { useAuth } from '../hooks/useAuth.js';
 import { useUnreadDms } from '../hooks/useUnreadDms.js';
@@ -66,6 +66,12 @@ export default function Header() {
                 <NavLink to="/fichiers" className={navLinkClass}>
                   Fichiers
                 </NavLink>
+                <NavLink to="/annonces" className={navLinkClass}>
+                  Annonces
+                </NavLink>
+                <NavLink to="/agenda" className={navLinkClass}>
+                  Agenda
+                </NavLink>
               </>
             )}
             <NavLink to="/confidentialite" className={navLinkClass}>
@@ -122,7 +128,7 @@ export default function Header() {
           <button
             type="button"
             onClick={() => setMenuOpen((o) => !o)}
-            className="relative rounded-lg p-2 text-slate-600 hover:bg-slate-100 sm:hidden dark:text-slate-300 dark:hover:bg-slate-800"
+            className="relative rounded-lg p-2 text-slate-600 hover:bg-slate-100 md:hidden dark:text-slate-300 dark:hover:bg-slate-800"
             aria-label={menuOpen ? 'Fermer le menu' : 'Ouvrir le menu'}
             aria-expanded={menuOpen}
           >
@@ -135,7 +141,7 @@ export default function Header() {
       </div>
 
       {menuOpen && (
-        <div className="border-t border-slate-200 bg-white px-4 py-3 sm:hidden dark:border-slate-800 dark:bg-slate-900">
+        <div className="border-t border-slate-200 bg-white px-4 py-3 md:hidden dark:border-slate-800 dark:bg-slate-900">
           {user ? (
             <div className="space-y-3">
               <div className="flex items-center justify-between">
@@ -174,6 +180,18 @@ export default function Header() {
                   <span className="inline-flex items-center gap-1.5">
                     <FolderOpen className="h-4 w-4" aria-hidden="true" />
                     Fichiers
+                  </span>
+                </NavLink>
+                <NavLink to="/annonces" className={navLinkClass} onClick={() => setMenuOpen(false)}>
+                  <span className="inline-flex items-center gap-1.5">
+                    <Megaphone className="h-4 w-4" aria-hidden="true" />
+                    Annonces & publications
+                  </span>
+                </NavLink>
+                <NavLink to="/agenda" className={navLinkClass} onClick={() => setMenuOpen(false)}>
+                  <span className="inline-flex items-center gap-1.5">
+                    <Calendar className="h-4 w-4" aria-hidden="true" />
+                    Agenda
                   </span>
                 </NavLink>
                 <NavLink to="/confidentialite" className={navLinkClass} onClick={() => setMenuOpen(false)}>
