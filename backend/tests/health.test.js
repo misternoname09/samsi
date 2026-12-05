@@ -1,0 +1,35 @@
+import { describe, it, expect } from 'vitest';
+import request from 'supertest';
+import { createApp } from '../src/app.js';
+
+const app = createApp();
+
+describe('Socle API', () => {
+  it('GET /api/health répond ok', async () => {
+    const res = await request(app).get('/api/health');
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ status: 'ok', service: 'SAMSI' });
+  });
+
+  it('renvoie une 404 en français pour une route inconnue', async () => {
+    const res = await request(app).get('/api/nexiste-pas');
+    expect(res.status).toBe(404);
+    expect(res.body.error).toMatch(/Route introuvable/);
+  });
+
+  it('refuse un JSON mal formé avec un message clair', async () => {
+    const res = await request(app)
+      .post('/api/health')
+      .set('Content-Type', 'application/json')
+      .send('{"mal": forme');
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe('Corps de requête JSON invalide.');
+  });
+
+  it('ajoute les en-têtes de sécurité et masque Express', async () => {
+    const res = await request(app).get('/api/health');
+    expect(res.headers['x-powered-by']).toBeUndefined();
+    expect(res.headers['x-content-type-options']).toBe('nosniff');
+    expect(res.headers['content-security-policy']).toBeDefined();
+  });
+});
