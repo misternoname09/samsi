@@ -23,6 +23,15 @@ export function ProtectedRoute({ children }) {
   return children;
 }
 
+export function AdminRoute({ children }) {
+  const { user, loading } = useAuth();
+
+  if (loading) return <FullPageLoader />;
+  if (!user) return <Navigate to="/connexion" replace />;
+  if (user.role !== 'ADMIN') return <Navigate to="/" replace />;
+  return children;
+}
+
 export function PublicOnlyRoute({ children }) {
   const { user, loading } = useAuth();
 

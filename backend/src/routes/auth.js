@@ -8,6 +8,7 @@ import { serializeUser } from '../utils/serializers.js';
 import { AppError } from '../utils/AppError.js';
 import { authenticate } from '../middleware/auth.js';
 import { authRateLimiter } from '../middleware/rateLimit.js';
+import { storage } from '../storage/index.js';
 
 const router = Router();
 
@@ -153,12 +154,108 @@ router.post('/logout', authenticate, (_req, res) => {
   res.json({ message: 'Déconnexion réussie.' });
 });
 
+const updateProfileSchema = z
+  .object({
+    nom: z
+      .string()
+      .trim()
+      .min(2, 'Le nom doit contenir au moins 2 caractères.')
+      .max(80, 'Le nom ne peut pas dépasser 80 caractères.')
+      .optional(),
+    ancienMotDePasse: z.string().min(1).max(128).optional(),
+    nouveauMotDePasse: z
+      .string()
+      .min(8, 'Le nouveau mot de passe doit contenir au moins 8 caractères.')
+      .max(128, 'Le nouveau mot de passe ne peut pas dépasser 128 caractères.')
+      .regex(/[A-Za-zÀ-ÿ]/, 'Le nouveau mot de passe doit contenir au moins une lettre.')
+      .regex(/[0-9]/, 'Le nouveau mot de passe doit contenir au moins un chiffre.')
+      .optional(),
+  })
+  .refine((d) => Boolean(d.nom || d.nouveauMotDePasse), {
+    message: 'Aucune modification fournie.',
+  });
+
+const deleteSelfSchema = z.object({
+  motDePasse: z
+    .string({ error: 'Veuillez confirmer votre mot de passe actuel.' })
+    .min(1, 'Veuillez confirmer votre mot de passe actuel.')
+    .max(128),
+});
+
 /**
  * GET /api/auth/me
  * Renvoie le profil de l'utilisateur authentifié.
  */
 router.get('/me', authenticate, (req, res) => {
   res.json({ user: serializeUser(req.user) });
+});
+
+/**
+ * PATCH /api/auth/me
+ * Permet à l'utilisateur de modifier son nom ou son mot de passe.
+ */
+router.patch('/me', authenticate, async (req, res) => {
+  const data = updateProfileSchema.parse(req.body);
+  const updateData = {};
+
+  if (data.nom) {
+    updateData.nom = data.nom;
+  }
+
+  if (data.nouveauMotDePasse) {
+    if (!data.ancienMotDePasse) {
+      throw AppError.badRequest('Votre mot de passe actuel est requis pour le modifier.');
+    }
+    const valid = await bcrypt.compare(data.ancienMotDePasse, req.user.motDePasseHash);
+    if (!valid) {
+      throw AppError.unauthorized('Mot de passe actuel incorrect.');
+    }
+    updateData.motDePasseHash = await bcrypt.hash(data.nouveauMotDePasse, 10);
+  }
+
+  const updated = await prisma.user.update({
+    where: { id: req.user.id },
+    data: updateData,
+    include: { classe: true },
+  });
+
+  res.json({ user: serializeUser(updated) });
+});
+
+/**
+ * DELETE /api/auth/me
+ * Suppression complète par l'utilisateur de son compte, de ses messages,
+ * de ses publications et de ses fichiers (droit à l'effacement / RGPD).
+ */
+router.delete('/me', authenticate, async (req, res) => {
+  const { motDePasse } = deleteSelfSchema.parse(req.body);
+
+  const valid = await bcrypt.compare(motDePasse, req.user.motDePasseHash);
+  if (!valid) {
+    throw AppError.unauthorized('Mot de passe incorrect. Suppression annulée.');
+  }
+
+  if (req.user.role === ROLES.ADMIN) {
+    const [adminCount, totalMembers] = await Promise.all([
+      prisma.user.count({ where: { classeId: req.user.classeId, role: ROLES.ADMIN } }),
+      prisma.user.count({ where: { classeId: req.user.classeId } }),
+    ]);
+    if (adminCount <= 1 && totalMembers > 1) {
+      throw AppError.badRequest(
+        'Vous êtes le dernier administrateur de la classe. Nommez un autre administrateur avant de supprimer votre compte.',
+      );
+    }
+  }
+
+  const userFiles = await prisma.fichier.findMany({
+    where: { auteurId: req.user.id },
+    select: { chemin: true },
+  });
+
+  await prisma.user.delete({ where: { id: req.user.id } });
+  await Promise.all(userFiles.map((f) => storage.delete(f.chemin).catch(() => {})));
+
+  res.json({ message: 'Votre compte, vos messages et vos fichiers ont été définitivement supprimés.' });
 });
 
 export default router;

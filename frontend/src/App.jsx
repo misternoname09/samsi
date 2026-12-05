@@ -1,7 +1,7 @@
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext.jsx';
 import Header from './components/Header.jsx';
-import { ProtectedRoute, PublicOnlyRoute } from './components/RouteGuards.jsx';
+import { AdminRoute, ProtectedRoute, PublicOnlyRoute } from './components/RouteGuards.jsx';
 import LoginPage from './pages/LoginPage.jsx';
 import RegisterPage from './pages/RegisterPage.jsx';
 import DashboardPage from './pages/DashboardPage.jsx';
@@ -10,109 +10,146 @@ import MessagesPage from './pages/MessagesPage.jsx';
 import FichiersPage from './pages/FichiersPage.jsx';
 import AnnoncesPage from './pages/AnnoncesPage.jsx';
 import AgendaPage from './pages/AgendaPage.jsx';
+import AdminPage from './pages/AdminPage.jsx';
+import ComptePage from './pages/ComptePage.jsx';
 import PrivacyPage from './pages/PrivacyPage.jsx';
+
+function AppLayout() {
+  const { pathname } = useLocation();
+  // Les vues chat plein écran (Salons et Messages) n'affichent pas de pied de page pour maximiser la hauteur
+  const hideFooter = pathname.startsWith('/salons') || pathname.startsWith('/messages');
+
+  return (
+    <div className="flex min-h-dvh flex-col">
+      <Header />
+      <main className="flex-1">
+        <Routes>
+          <Route
+            path="/connexion"
+            element={
+              <PublicOnlyRoute>
+                <LoginPage />
+              </PublicOnlyRoute>
+            }
+          />
+          <Route
+            path="/inscription"
+            element={
+              <PublicOnlyRoute>
+                <RegisterPage />
+              </PublicOnlyRoute>
+            }
+          />
+          <Route path="/confidentialite" element={<PrivacyPage />} />
+          <Route
+            path="/"
+            element={
+              <ProtectedRoute>
+                <DashboardPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/salons"
+            element={
+              <ProtectedRoute>
+                <SalonsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/salons/:salonId"
+            element={
+              <ProtectedRoute>
+                <SalonsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/messages"
+            element={
+              <ProtectedRoute>
+                <MessagesPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/messages/:peerId"
+            element={
+              <ProtectedRoute>
+                <MessagesPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/fichiers"
+            element={
+              <ProtectedRoute>
+                <FichiersPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/fichiers/:salonId"
+            element={
+              <ProtectedRoute>
+                <FichiersPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/annonces"
+            element={
+              <ProtectedRoute>
+                <AnnoncesPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/agenda"
+            element={
+              <ProtectedRoute>
+                <AgendaPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/compte"
+            element={
+              <ProtectedRoute>
+                <ComptePage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin"
+            element={
+              <AdminRoute>
+                <AdminPage />
+              </AdminRoute>
+            }
+          />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </main>
+      {!hideFooter && (
+        <footer className="border-t border-slate-200 py-4 text-center text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
+          <span>SAMSI · Master IA</span>
+          <span className="mx-2">·</span>
+          <Link to="/confidentialite" className="hover:text-indigo-600 hover:underline dark:hover:text-indigo-400">
+            Confidentialité & données personnelles
+          </Link>
+        </footer>
+      )}
+    </div>
+  );
+}
 
 export default function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
-        <div className="min-h-dvh">
-          <Header />
-          <main>
-            <Routes>
-              <Route
-                path="/connexion"
-                element={
-                  <PublicOnlyRoute>
-                    <LoginPage />
-                  </PublicOnlyRoute>
-                }
-              />
-              <Route
-                path="/inscription"
-                element={
-                  <PublicOnlyRoute>
-                    <RegisterPage />
-                  </PublicOnlyRoute>
-                }
-              />
-              <Route path="/confidentialite" element={<PrivacyPage />} />
-              <Route
-                path="/"
-                element={
-                  <ProtectedRoute>
-                    <DashboardPage />
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/salons"
-                element={
-                  <ProtectedRoute>
-                    <SalonsPage />
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/salons/:salonId"
-                element={
-                  <ProtectedRoute>
-                    <SalonsPage />
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/messages"
-                element={
-                  <ProtectedRoute>
-                    <MessagesPage />
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/messages/:peerId"
-                element={
-                  <ProtectedRoute>
-                    <MessagesPage />
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/fichiers"
-                element={
-                  <ProtectedRoute>
-                    <FichiersPage />
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/fichiers/:salonId"
-                element={
-                  <ProtectedRoute>
-                    <FichiersPage />
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/annonces"
-                element={
-                  <ProtectedRoute>
-                    <AnnoncesPage />
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/agenda"
-                element={
-                  <ProtectedRoute>
-                    <AgendaPage />
-                  </ProtectedRoute>
-                }
-              />
-              <Route path="*" element={<Navigate to="/" replace />} />
-            </Routes>
-          </main>
-        </div>
+        <AppLayout />
       </AuthProvider>
     </BrowserRouter>
   );

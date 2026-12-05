@@ -1,77 +1,132 @@
-# SAMSI
+# SAMSI — Plateforme de communication de classe (Master IA)
 
-Plateforme web de communication pour la classe du Master IA : salons de discussion, messages privés, partage de fichiers, annonces et agenda.
+Application web responsive (ordinateur et téléphone, interface en français, mode clair/sombre) réunissant au même endroit :
+- **Salons de discussion en temps réel** (`Général`, par matière ou par projet) : messages instantanés Socket.IO, réponses citées, mentions `@nom` avec autocomplétion, historique paginé par curseur, **mode anonyme**.
+- **Messages privés 1-à-1 en temps réel** : indicateur et compteur de messages non lus, accusé de lecture (« Lu »), cloisonnement strict entre participants.
+- **Partage de fichiers** : dépôt dans les salons (PDF, Word, PowerPoint, images — **20 Mo max**), validation stricte (extension + MIME + signature binaire), couche d'abstraction stockage disque (`DiskStorage`) / S3 (`S3Storage`), page dédiée par salon, téléchargement authentifié.
+- **Annonces, publications anonymes et agenda** : annonces officielles épinglées en haut de l'accueil (délégué/admin), mur de **publications ouvert à tous (mode normal ou anonyme)**, agenda des échéances en **vue liste** et **vue mois** avec rappels la veille et affichage des **3 prochaines échéances** à l'accueil.
+- **Administration, supervision et RGPD** : gestion et création directe de comptes, attribution des rôles, **supervision complète par l'administrateur** (auteurs réels des contenus anonymes + modération), minimisation des données (nom et e-mail uniquement), page de confidentialité et **suppression autonome de son compte, de ses messages et de ses fichiers**.
 
-> 🚧 Projet en construction, étape par étape. Ce README sera complété à chaque étape.
+---
 
-## Stack
+## Stack technique
 
-| Partie | Technologies |
+| Couche | Technologies |
 |---|---|
-| Frontend (`frontend/`) | React, Vite, Tailwind CSS |
-| Backend (`backend/`) | Node.js, Express, Socket.IO |
-| Base de données | Prisma — SQLite en local, PostgreSQL en production |
-| Authentification | e-mail + mot de passe (bcrypt), JWT |
+| Frontend (`frontend/`) | React 19, Vite 8, Tailwind CSS 4, React Router, Lucide Icons |
+| Backend (`backend/`) | Node.js (ESM), Express 5, Socket.IO 4, Zod, Multer, Helmet, Rate Limit |
+| Base de données | Prisma 6 — SQLite en développement local, PostgreSQL en production |
+| Authentification | E-mail + mot de passe haché (`bcryptjs`), session JWT (`HS256`) |
+| Stockage fichiers | Couche `StorageProvider` (`DiskStorage` en dev, `S3Storage` prêt pour S3 / R2) |
+| Tests | Vitest + Supertest + `socket.io-client` (**46 tests automatiques**) |
+
+---
 
 ## Prérequis
 
-- Node.js **20.12 ou plus récent** (testé avec Node 24)
-- npm 10+
+- **Node.js 20.12+** (testé avec Node 24) et **npm 10+**.
 
-## Installation et lancement
+---
+
+## Installation et lancement en une commande
 
 ```bash
-npm install     # installe frontend + backend (workspaces npm)
-npm run dev     # crée .env, initialise la base SQLite + démo, puis lance API (4000) et frontend (5173)
+npm install
+npm run dev
 ```
 
-Ouvrez ensuite http://localhost:5173.
+Ouvrez ensuite **http://localhost:5173**.
 
-Au premier `npm run dev` :
-1. `backend/.env` est créé automatiquement à partir de `backend/.env.example` avec un secret JWT aléatoire (**ne versionnez jamais `.env`**).
-2. La base SQLite locale (`backend/prisma/dev.db`) est migrée et peuplée avec les données de démonstration.
+Au premier lancement de `npm run dev`, le projet configure tout automatiquement :
+1. Crée `backend/.env` à partir de `backend/.env.example` avec un `JWT_SECRET` aléatoire (**ne jamais versionner `.env`**).
+2. Génère le client Prisma, applique les migrations sur la base locale SQLite (`backend/prisma/dev.db`) et injecte les données de démonstration.
+3. Démarre simultanément l'API + Socket.IO (`http://localhost:4000`) et le frontend Vite (`http://localhost:5173`).
 
-## Comptes de démonstration (seed)
+---
 
-- **Classe** : Master 2 Intelligence Artificielle — code d'invitation : `MASTER-IA-2026`
-- **Mot de passe commun (démo uniquement)** : `Samsi2026!`
-- **Administrateur** : `nadia.benali@samsi.local`
-- **Délégué** : `lucas.moreau@samsi.local`
-- **Étudiants (8 comptes)** : `ines.haddad@samsi.local`, `thomas.girard@samsi.local`, `camille.laurent@samsi.local`, `youssef.amrani@samsi.local`, `chloe.petit@samsi.local`, `mehdi.khelifi@samsi.local`, `lea.bernard@samsi.local`, `antoine.roux@samsi.local`
+## Données de démonstration (seed)
 
-## Scripts utiles (à la racine)
+Le script `backend/prisma/seed.js` peuple :
+- **1 classe** : *Master 2 Intelligence Artificielle* — code d'invitation : **`MASTER-IA-2026`**
+- **10 comptes fictifs** *(mot de passe commun de démo : **`Samsi2026!`**)* :
+  - **Administrateur** : `nadia.benali@samsi.local` (Nadia Benali)
+  - **Délégué** : `lucas.moreau@samsi.local` (Lucas Moreau)
+  - **8 étudiants** : `ines.haddad@samsi.local`, `thomas.girard@samsi.local`, `camille.laurent@samsi.local`, `youssef.amrani@samsi.local`, `chloe.petit@samsi.local`, `mehdi.khelifi@samsi.local`, `lea.bernard@samsi.local`, `antoine.roux@samsi.local`
+- **3 salons** : `Général`, `Apprentissage Profond`, `Projet NLP`
+- **10 messages** (réponses, mentions `@nom`, 1 message anonyme, 2 messages privés dont 1 non lu)
+- **2 annonces** (1 épinglée, 1 standard) + **2 publications** (dont 1 anonyme)
+- **4 échéances** dans le futur (dont 1 demain pour activer le rappel de la veille)
 
-| Commande | Rôle |
+Pour réinitialiser la base de démonstration à tout moment :
+```bash
+npm run db:seed -- --force
+```
+
+---
+
+## Rôles et anonymat
+
+| Rôle | Droits |
 |---|---|
-| `npm run setup` | Crée `.env`, génère Prisma, applique les migrations et lance le seed |
-| `npm run dev` | Développement : initialise la base si besoin, puis lance API + frontend |
-| `npm run db:seed` | Peuple la base de démonstration (ajouter `-- --force` pour réinitialiser) |
-| `npm run db:migrate` | Crée/applique une migration Prisma en local |
-| `npm run db:studio` | Ouvre Prisma Studio pour inspecter la base |
-| `npm test` | Tests automatiques du backend (Vitest + Supertest) |
-| `npm run lint` | Analyse statique (ESLint) |
+| **Étudiant** | Lire/écrire dans les salons (mode normal ou anonyme), publier sur le mur de publications (normal ou anonyme), envoyer des messages privés, partager/télécharger des fichiers, consulter les annonces et l'agenda, gérer et supprimer son compte. |
+| **Délégué** | Tous les droits de l'étudiant + créer des salons, publier/épingler des annonces, ajouter/gérer les échéances de l'agenda, voir le code d'invitation. |
+| **Administrateur** | Tous les droits + créer/supprimer des comptes, modifier les rôles, modifier la classe/code d'invitation, modérer tout contenu, **voir l'auteur réel de chaque message/publication anonyme** et accéder au tableau de supervision. Le premier compte créé dans une nouvelle classe devient automatiquement Administrateur. |
+
+---
+
+## Commandes utiles (à la racine)
+
+| Commande | Action |
+|---|---|
+| `npm run dev` | Initialise l'environnement/BDD si besoin et lance API + frontend |
+| `npm run setup` | Force l'initialisation complète (`.env`, Prisma, migrations, seed) |
+| `npm test` | Exécute les **46 tests automatiques** sur une base SQLite dédiée (`test.db`) |
+| `npm run lint` | Analyse statique ESLint (backend + frontend) |
 | `npm run build` | Compile le frontend dans `frontend/dist` |
-| `npm start` | Production : l'API sert aussi le frontend compilé |
+| `npm run db:studio` | Ouvre Prisma Studio pour explorer la base |
+| `npm run build:prod` | Génère le client Prisma PostgreSQL + compile le frontend |
+| `npm run start:prod` | Pousse le schéma PostgreSQL, initialise la classe et démarre le serveur |
 
-## Structure
+---
 
-```
+## Structure du projet
+
+```text
 SAMSI/
 ├── backend/
+│   ├── prisma/
+│   │   ├── schema.prisma              # Schéma SQLite (développement)
+│   │   ├── schema.postgresql.prisma   # Schéma PostgreSQL (synchronisé auto)
+│   │   ├── migrations/
+│   │   └── seed.js                    # Données de démonstration
+│   ├── scripts/
+│   │   ├── sync-pg-schema.mjs         # Synchronise SQLite -> PostgreSQL
+│   │   └── init-prod-db.mjs           # Initialisation propre en production
 │   ├── src/
-│   │   ├── config/     # lecture et validation des variables d'environnement
-│   │   ├── middleware/ # erreurs, (plus tard) authentification, rôles
-│   │   ├── routes/     # routes REST /api/...
-│   │   ├── socket/     # temps réel Socket.IO
-│   │   ├── app.js      # application Express
-│   │   ├── server.js   # serveur HTTP + Socket.IO
-│   │   └── index.js    # point d'entrée
-│   └── tests/
+│   │   ├── config/env.js              # Validation stricte des variables .env
+│   │   ├── db/                        # PrismaClient + constantes rôles/salons
+│   │   ├── middleware/                # auth JWT, requireRole, rateLimit, errors
+│   │   ├── routes/                    # auth, classe, admin, salons, directMessages, fichiers, annonces, publications, evenements, health
+│   │   ├── services/                  # logique métier partagée REST / Socket.IO
+│   │   ├── socket/index.js            # temps réel authentifié + rooms par classe/salon/rôle
+│   │   ├── storage/                   # validation (MIME + signature binaire), DiskStorage, S3Storage
+│   │   └── utils/                     # AppError, jwt, serializers (étanchéité anonymat)
+│   └── tests/                         # 9 suites Vitest (46 tests)
 ├── frontend/
-│   ├── public/
 │   └── src/
-│       ├── components/
-│       ├── hooks/
-│       └── lib/        # client API, client Socket.IO
-└── scripts/            # outils (création du .env…)
+│       ├── components/                # Header, RouteGuards, MessageText, CreateUserForm
+│       ├── context/AuthContext.jsx    # Session JWT + cycle de vie Socket.IO
+│       ├── hooks/                     # useAuth, useTheme, useUnreadDms
+│       ├── lib/                       # api, socket, token, roles, files
+│       └── pages/                     # Login, Register, Dashboard, Salons, Messages, Fichiers, Annonces, Agenda, Admin, Compte, Privacy
+├── scripts/                           # ensure-env.mjs, ensure-db.mjs
+├── render.yaml                        # Blueprint Render (Web Service + PostgreSQL)
+├── DEPLOIEMENT.md                     # Guide de déploiement pas à pas (Render & Railway)
+└── README.md
 ```
+
+---
+
+## Déploiement
+
+Consultez le guide complet pas à pas dans **[DEPLOIEMENT.md](./DEPLOIEMENT.md)** (Render avec `render.yaml`, Railway et passage optionnel à S3 / Cloudflare R2).

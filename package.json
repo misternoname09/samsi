@@ -21,7 +21,9 @@
     "test": "npm run test -w backend",
     "lint": "npm run lint -w backend && npm run lint -w frontend",
     "build": "npm run build -w frontend",
-    "start": "npm run start -w backend"
+    "build:prod": "npm run db:generate:pg -w backend && npm run build -w frontend",
+    "start": "npm run start -w backend",
+    "start:prod": "npm run db:push:pg -w backend && npm run db:init:prod -w backend && npm run start -w backend"
   },
   "overrides": {
     "ws": "^8.23.1"
