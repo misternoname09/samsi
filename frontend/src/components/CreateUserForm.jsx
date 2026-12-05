@@ -1,26 +1,47 @@
-import { useState } from 'react';
-import { AlertCircle, CheckCircle2, Eye, EyeOff, RefreshCw, UserPlus } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { AlertCircle, Check, CheckCircle2, Copy, Eye, EyeOff, Sparkles, UserPlus } from 'lucide-react';
 import { api } from '../lib/api.js';
-
-function generateTempPassword() {
-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
-  const bytes = new Uint8Array(10);
-  crypto.getRandomValues(bytes);
-  let pwd = '';
-  for (const b of bytes) pwd += chars[b % chars.length];
-  return `${pwd}7a`;
-}
+import { buildEmailSuggestions, generateSuggestedPassword } from '../lib/accountSuggestions.js';
 
 export default function CreateUserForm({ onCreated, onCancel }) {
   const [nom, setNom] = useState('');
   const [email, setEmail] = useState('');
+  const [emailEditedManually, setEmailEditedManually] = useState(false);
   const [motDePasse, setMotDePasse] = useState('');
   const [role, setRole] = useState('ETUDIANT');
   const [showPwd, setShowPwd] = useState(true);
+  const [copiedPwd, setCopiedPwd] = useState(false);
   const [error, setError] = useState('');
   const [fieldErrors, setFieldErrors] = useState({});
   const [success, setSuccess] = useState('');
   const [submitting, setSubmitting] = useState(false);
+
+  const emailSuggestions = useMemo(() => buildEmailSuggestions(nom), [nom]);
+
+  function handleNameChange(value) {
+    setNom(value);
+    if (!emailEditedManually) {
+      const next = buildEmailSuggestions(value);
+      setEmail(next[0] ?? '');
+    }
+  }
+
+  function handleSuggestPassword() {
+    setMotDePasse(generateSuggestedPassword());
+    setShowPwd(true);
+    setCopiedPwd(false);
+  }
+
+  async function handleCopyPassword() {
+    if (!motDePasse) return;
+    try {
+      await navigator.clipboard.writeText(motDePasse);
+      setCopiedPwd(true);
+      setTimeout(() => setCopiedPwd(false), 2000);
+    } catch {
+      /* presse-papiers indisponible */
+    }
+  }
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -34,9 +55,10 @@ export default function CreateUserForm({ onCreated, onCancel }) {
         method: 'POST',
         body: { nom, email, motDePasse, role },
       });
-      setSuccess(`Compte créé pour ${data.user.nom} (${data.user.email}).`);
+      setSuccess(`Compte créé : ${data.user.nom} (${data.user.email}) — mot de passe : ${motDePasse}`);
       setNom('');
       setEmail('');
+      setEmailEditedManually(false);
       setMotDePasse('');
       setRole('ETUDIANT');
       onCreated?.(data.user);
@@ -57,15 +79,15 @@ export default function CreateUserForm({ onCreated, onCancel }) {
   return (
     <form
       onSubmit={handleSubmit}
-      className="mt-4 space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950/60"
+      className="mt-4 space-y-3 rounded-2xl border border-slate-200 bg-slate-50/90 p-4 dark:border-slate-800 dark:bg-slate-950/60"
     >
       <div className="flex items-center justify-between">
-        <h3 className="text-sm font-semibold">Créer un compte utilisateur</h3>
+        <h3 className="text-sm font-bold">Créer un compte utilisateur</h3>
         {onCancel && (
           <button
             type="button"
             onClick={onCancel}
-            className="text-xs text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200"
+            className="text-xs font-medium text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200"
           >
             Fermer
           </button>
@@ -75,7 +97,7 @@ export default function CreateUserForm({ onCreated, onCancel }) {
       {error && (
         <div
           role="alert"
-          className="flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 p-2.5 text-xs text-rose-800 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-200"
+          className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-2.5 text-xs text-rose-800 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-200"
         >
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{error}</span>
@@ -85,7 +107,7 @@ export default function CreateUserForm({ onCreated, onCancel }) {
       {success && (
         <div
           role="status"
-          className="flex items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-2.5 text-xs text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-200"
+          className="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-2.5 text-xs text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-200"
         >
           <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{success}</span>
@@ -94,7 +116,7 @@ export default function CreateUserForm({ onCreated, onCancel }) {
 
       <div className="grid gap-3 sm:grid-cols-2">
         <div>
-          <label htmlFor="admin-user-nom" className="mb-1 block text-xs font-medium">
+          <label htmlFor="admin-user-nom" className="mb-1 block text-xs font-semibold">
             Prénom et nom
           </label>
           <input
@@ -102,42 +124,78 @@ export default function CreateUserForm({ onCreated, onCancel }) {
             type="text"
             required
             value={nom}
-            onChange={(e) => setNom(e.target.value)}
+            onChange={(e) => handleNameChange(e.target.value)}
             placeholder="Ex. Sarah Diallo"
-            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-900"
+            className="input-field !py-2"
           />
           {fieldErrors.nom && <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">{fieldErrors.nom}</p>}
         </div>
 
         <div>
-          <label htmlFor="admin-user-email" className="mb-1 block text-xs font-medium">
-            Adresse e-mail
+          <label htmlFor="admin-user-email" className="mb-1 block text-xs font-semibold">
+            Nom d’utilisateur (e-mail)
           </label>
           <input
             id="admin-user-email"
             type="email"
             required
             value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            onChange={(e) => {
+              setEmail(e.target.value);
+              setEmailEditedManually(Boolean(e.target.value.trim()));
+            }}
             placeholder="votrenom@samsi.com"
-            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-900"
+            className="input-field !py-2"
           />
+          {emailSuggestions.length > 0 && (
+            <div className="mt-1.5 flex flex-wrap gap-1">
+              {emailSuggestions.map((sug) => (
+                <button
+                  key={sug}
+                  type="button"
+                  onClick={() => {
+                    setEmail(sug);
+                    setEmailEditedManually(false);
+                  }}
+                  className={`rounded-md px-2 py-0.5 font-mono text-[11px] font-semibold transition ${
+                    email.toLowerCase() === sug
+                      ? 'bg-indigo-600 text-white'
+                      : 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-950/70 dark:text-indigo-300'
+                  }`}
+                >
+                  {sug}
+                </button>
+              ))}
+            </div>
+          )}
           {fieldErrors.email && <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">{fieldErrors.email}</p>}
         </div>
 
         <div>
-          <div className="mb-1 flex items-center justify-between">
-            <label htmlFor="admin-user-pwd" className="block text-xs font-medium">
-              Mot de passe initial
+          <div className="mb-1 flex items-center justify-between gap-2">
+            <label htmlFor="admin-user-pwd" className="block text-xs font-semibold">
+              Mot de passe
             </label>
-            <button
-              type="button"
-              onClick={() => setMotDePasse(generateTempPassword())}
-              className="inline-flex items-center gap-1 text-[11px] font-medium text-indigo-600 hover:underline dark:text-indigo-400"
-            >
-              <RefreshCw className="h-3 w-3" aria-hidden="true" />
-              Générer
-            </button>
+            <div className="flex items-center gap-2">
+              {motDePasse && (
+                <button
+                  type="button"
+                  onClick={handleCopyPassword}
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 hover:text-indigo-600 dark:text-slate-400"
+                >
+                  {copiedPwd ? <Check className="h-3 w-3 text-emerald-600" /> : <Copy className="h-3 w-3" />}
+                  {copiedPwd ? 'Copié' : 'Copier'}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handleSuggestPassword}
+                className="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
+              >
+                <Sparkles className="h-3 w-3" aria-hidden="true" />
+                Proposer
+              </button>
+            </div>
           </div>
           <div className="relative">
             <input
@@ -148,7 +206,7 @@ export default function CreateUserForm({ onCreated, onCancel }) {
               value={motDePasse}
               onChange={(e) => setMotDePasse(e.target.value)}
               placeholder="8 car. min (lettres + chiffres)"
-              className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-3 pr-9 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-900"
+              className="input-field !py-2 !pr-9"
             />
             <button
               type="button"
@@ -165,14 +223,14 @@ export default function CreateUserForm({ onCreated, onCancel }) {
         </div>
 
         <div>
-          <label htmlFor="admin-user-role" className="mb-1 block text-xs font-medium">
+          <label htmlFor="admin-user-role" className="mb-1 block text-xs font-semibold">
             Rôle
           </label>
           <select
             id="admin-user-role"
             value={role}
             onChange={(e) => setRole(e.target.value)}
-            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-900"
+            className="input-field !py-2"
           >
             <option value="ETUDIANT">Étudiant</option>
             <option value="DELEGUE">Délégué</option>
@@ -183,11 +241,7 @@ export default function CreateUserForm({ onCreated, onCancel }) {
       </div>
 
       <div className="flex justify-end pt-1">
-        <button
-          type="submit"
-          disabled={submitting}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
-        >
+        <button type="submit" disabled={submitting} className="btn-primary !px-4 !py-2 !text-xs">
           <UserPlus className="h-4 w-4" aria-hidden="true" />
           {submitting ? 'Création…' : 'Créer le compte'}
         </button>

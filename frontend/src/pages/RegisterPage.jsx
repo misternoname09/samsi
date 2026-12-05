@@ -1,8 +1,21 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { AlertCircle, Eye, EyeOff, KeyRound, Lock, Mail, User, UserPlus } from 'lucide-react';
+import {
+  AlertCircle,
+  Check,
+  Copy,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Lock,
+  Mail,
+  Sparkles,
+  User,
+  UserPlus,
+} from 'lucide-react';
 import { useAuth } from '../hooks/useAuth.js';
 import AuthShowcase from '../components/AuthShowcase.jsx';
+import { buildEmailSuggestions, generateSuggestedPassword } from '../lib/accountSuggestions.js';
 
 export default function RegisterPage() {
   const { register } = useAuth();
@@ -11,13 +24,50 @@ export default function RegisterPage() {
 
   const [nom, setNom] = useState('');
   const [email, setEmail] = useState('');
+  const [emailEditedManually, setEmailEditedManually] = useState(false);
   const [motDePasse, setMotDePasse] = useState('');
   const [confirmation, setConfirmation] = useState('');
   const [codeInvitation, setCodeInvitation] = useState(() => searchParams.get('code') ?? '');
   const [showPwd, setShowPwd] = useState(false);
+  const [copiedPwd, setCopiedPwd] = useState(false);
   const [error, setError] = useState('');
   const [fieldErrors, setFieldErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
+
+  const emailSuggestions = useMemo(() => buildEmailSuggestions(nom), [nom]);
+
+  function handleNameChange(value) {
+    setNom(value);
+    if (!emailEditedManually) {
+      const next = buildEmailSuggestions(value);
+      setEmail(next[0] ?? '');
+    }
+  }
+
+  function applySuggestion(suggestedEmail) {
+    setEmail(suggestedEmail);
+    setEmailEditedManually(false);
+  }
+
+  function handleSuggestPassword() {
+    const pwd = generateSuggestedPassword();
+    setMotDePasse(pwd);
+    setConfirmation(pwd);
+    setShowPwd(true);
+    setCopiedPwd(false);
+    setFieldErrors((prev) => ({ ...prev, motDePasse: undefined, confirmation: undefined }));
+  }
+
+  async function handleCopyPassword() {
+    if (!motDePasse) return;
+    try {
+      await navigator.clipboard.writeText(motDePasse);
+      setCopiedPwd(true);
+      setTimeout(() => setCopiedPwd(false), 2000);
+    } catch {
+      /* presse-papiers indisponible */
+    }
+  }
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -79,7 +129,10 @@ export default function RegisterPage() {
 
           <form onSubmit={handleSubmit} className="space-y-3.5">
             <div>
-              <label htmlFor="reg-code" className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-400">
+              <label
+                htmlFor="reg-code"
+                className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-400"
+              >
                 Code d’invitation
               </label>
               <div className="relative">
@@ -100,7 +153,10 @@ export default function RegisterPage() {
             </div>
 
             <div>
-              <label htmlFor="reg-nom" className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-400">
+              <label
+                htmlFor="reg-nom"
+                className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-400"
+              >
                 Prénom et nom
               </label>
               <div className="relative">
@@ -111,7 +167,7 @@ export default function RegisterPage() {
                   required
                   autoComplete="name"
                   value={nom}
-                  onChange={(e) => setNom(e.target.value)}
+                  onChange={(e) => handleNameChange(e.target.value)}
                   placeholder="Ex. Sarah Diallo"
                   className="input-field !pl-10"
                 />
@@ -120,8 +176,11 @@ export default function RegisterPage() {
             </div>
 
             <div>
-              <label htmlFor="reg-email" className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-400">
-                Adresse e-mail
+              <label
+                htmlFor="reg-email"
+                className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-400"
+              >
+                Nom d’utilisateur (e-mail)
               </label>
               <div className="relative">
                 <Mail className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -131,18 +190,81 @@ export default function RegisterPage() {
                   required
                   autoComplete="email"
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    setEmailEditedManually(Boolean(e.target.value.trim()));
+                  }}
                   placeholder="votrenom@samsi.com"
                   className="input-field !pl-10"
                 />
               </div>
-              {fieldErrors.email && <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">{fieldErrors.email}</p>}
+
+              {emailSuggestions.length > 0 && (
+                <div className="mt-2 rounded-xl border border-indigo-200/80 bg-indigo-50/60 px-3 py-2 text-xs dark:border-indigo-900/60 dark:bg-indigo-950/30">
+                  <p className="font-medium text-indigo-900 dark:text-indigo-200">
+                    Identifiant suggéré pour votre compte :
+                  </p>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    {emailSuggestions.map((sug) => {
+                      const active = email.toLowerCase() === sug;
+                      return (
+                        <button
+                          key={sug}
+                          type="button"
+                          onClick={() => applySuggestion(sug)}
+                          className={`rounded-lg px-2.5 py-1 font-mono text-[11px] font-semibold transition ${
+                            active
+                              ? 'bg-indigo-600 text-white shadow-2xs'
+                              : 'bg-white text-indigo-700 ring-1 ring-indigo-200 hover:bg-indigo-100 dark:bg-slate-900 dark:text-indigo-300 dark:ring-indigo-800'
+                          }`}
+                        >
+                          {sug}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {!motDePasse && (
+                    <p className="mt-1.5 text-[11px] text-indigo-700/90 dark:text-indigo-300/90">
+                      Choisissez ou générez maintenant votre mot de passe ci-dessous.
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {fieldErrors.email && (
+                <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">{fieldErrors.email}</p>
+              )}
             </div>
 
             <div>
-              <label htmlFor="reg-password" className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-400">
-                Mot de passe
-              </label>
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <label
+                  htmlFor="reg-password"
+                  className="block text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-400"
+                >
+                  Mot de passe
+                </label>
+                <div className="flex items-center gap-2">
+                  {motDePasse && (
+                    <button
+                      type="button"
+                      onClick={handleCopyPassword}
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 hover:text-indigo-600 dark:text-slate-400 dark:hover:text-indigo-400"
+                    >
+                      {copiedPwd ? <Check className="h-3 w-3 text-emerald-600" /> : <Copy className="h-3 w-3" />}
+                      {copiedPwd ? 'Copié' : 'Copier'}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleSuggestPassword}
+                    className="inline-flex items-center gap-1 rounded-lg bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 transition hover:bg-indigo-100 dark:bg-indigo-950/70 dark:text-indigo-300 dark:hover:bg-indigo-900/70"
+                  >
+                    <Sparkles className="h-3 w-3" aria-hidden="true" />
+                    Proposer un mot de passe
+                  </button>
+                </div>
+              </div>
               <div className="relative">
                 <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                 <input
@@ -171,7 +293,10 @@ export default function RegisterPage() {
             </div>
 
             <div>
-              <label htmlFor="reg-confirm" className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-400">
+              <label
+                htmlFor="reg-confirm"
+                className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-400"
+              >
                 Confirmer le mot de passe
               </label>
               <div className="relative">
