@@ -12,10 +12,14 @@ services:
     name: samsi
     runtime: node
     plan: free
-    buildCommand: npm install && npm run build:prod
+    # --include=dev est indispensable car NODE_ENV=production est défini :
+    # sans lui, npm install ignore prisma, vite et tailwindcss pendant le build.
+    buildCommand: npm install --include=dev && npm run build:prod
     startCommand: npm run start:prod
     healthCheckPath: /api/health
     envVars:
+      - key: NODE_VERSION
+        value: "22.16.0"
       - key: NODE_ENV
         value: production
       - key: DATABASE_URL

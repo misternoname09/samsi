@@ -3,9 +3,10 @@ import { createServer } from './server.js';
 import { disconnectPrisma } from './db/prisma.js';
 
 const { server, io } = createServer();
+const host = config.isProd ? '0.0.0.0' : undefined;
 
-server.listen(config.port, () => {
-  console.log(`✔ API SAMSI démarrée sur http://localhost:${config.port} (${config.env})`);
+server.listen(config.port, host, () => {
+  console.log(`✔ API SAMSI démarrée sur http://${host ?? 'localhost'}:${config.port} (${config.env})`);
 });
 
 function shutdown(signal) {

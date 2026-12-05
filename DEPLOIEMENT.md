@@ -22,14 +22,14 @@ SAMSI est conçu pour fonctionner en production sur **un seul service web Node.j
    - Crée la base PostgreSQL gratuite **`samsi-db`**.
    - Crée le service web Node.js gratuit **`samsi`** avec `JWT_SECRET` généré automatiquement.
 4. Cliquez sur **Apply** : Render détecte automatiquement l'URL publique (`RENDER_EXTERNAL_URL` est pris en compte automatiquement pour CORS et Socket.IO, aucune configuration manuelle supplémentaire n'est nécessaire).
-5. Attendez la fin du build (`npm install && npm run build:prod`) et du démarrage (`npm run start:prod`).
+5. Attendez la fin du build (`npm install --include=dev && npm run build:prod`) et du démarrage (`npm run start:prod`).
    - Le démarrage applique automatiquement le schéma PostgreSQL (`prisma/schema.postgresql.prisma`) et crée la classe initiale avec le code d'invitation `INIT_CLASSE_CODE` (par défaut `MASTER-IA-2026`, personnalisable dans les variables Render).
 
 ### Étape 2 bis — Configuration manuelle sur Render (si vous n'utilisez pas le Blueprint)
 1. **New + → PostgreSQL** (plan *Free*, nom `samsi-db`). Copiez son **Internal Database URL**.
 2. **New + → Web Service** relié au dépôt GitHub :
    - **Runtime** : Node
-   - **Build Command** : `npm install && npm run build:prod`
+   - **Build Command** : `npm install --include=dev && npm run build:prod`
    - **Start Command** : `npm run start:prod`
    - **Health Check Path** : `/api/health`
 3. Ajoutez ces **Environment Variables** :
