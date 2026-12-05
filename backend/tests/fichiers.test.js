@@ -119,6 +119,19 @@ describe('Partage de fichiers — upload, liste, téléchargement et suppression
     expect(dl.headers['content-disposition']).toMatch(/attachment;/);
     expect(Buffer.compare(dl.body, VALID_PDF)).toBe(0);
 
+    // Aperçu ?inline=1 : autorisé pour une image sûre (PNG), mais forcé en attachment pour un PDF
+    const inlineImg = await request(app)
+      .get(`/api/fichiers/${upPng.body.fichier.id}/download?inline=1`)
+      .set('Authorization', `Bearer ${thomasToken}`);
+    expect(inlineImg.status).toBe(200);
+    expect(inlineImg.headers['content-disposition']).toMatch(/^inline;/);
+
+    const inlinePdf = await request(app)
+      .get(`/api/fichiers/${upPdf.body.fichier.id}/download?inline=1`)
+      .set('Authorization', `Bearer ${thomasToken}`);
+    expect(inlinePdf.status).toBe(200);
+    expect(inlinePdf.headers['content-disposition']).toMatch(/^attachment;/);
+
     // Téléchargement sans jeton refusé (401)
     const dlAnon = await request(app).get(`/api/fichiers/${upPdf.body.fichier.id}/download`);
     expect(dlAnon.status).toBe(401);

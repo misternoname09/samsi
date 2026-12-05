@@ -194,13 +194,16 @@ router.get('/:fichierId/download', async (req, res) => {
 
   const asciiFallback = fichier.nom.replace(/[^\x20-\x7E]/g, '_').replace(/["\\]/g, '_');
   const utf8Encoded = encodeURIComponent(fichier.nom);
+  const canInline = req.query.inline === '1' && fichier.type.startsWith('image/');
+  const disposition = canInline ? 'inline' : 'attachment';
 
   res.setHeader('Content-Type', fichier.type);
   res.setHeader('Content-Length', String(fichier.taille));
   res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Cache-Control', 'private, max-age=300');
   res.setHeader(
     'Content-Disposition',
-    `attachment; filename="${asciiFallback}"; filename*=UTF-8''${utf8Encoded}`,
+    `${disposition}; filename="${asciiFallback}"; filename*=UTF-8''${utf8Encoded}`,
   );
 
   stream.on('error', () => {

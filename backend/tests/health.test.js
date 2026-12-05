@@ -34,6 +34,7 @@ describe('Socle API', () => {
     expect(res.headers['x-powered-by']).toBeUndefined();
     expect(res.headers['x-content-type-options']).toBe('nosniff');
     expect(res.headers['content-security-policy']).toMatch(/connect-src[^;]*wss:/);
+    expect(res.headers['content-security-policy']).toMatch(/img-src[^;]*blob:/);
   });
 
   it.skipIf(!existsSync(frontendDist))('sert le frontend compilé et les routes SPA en mode production', async () => {

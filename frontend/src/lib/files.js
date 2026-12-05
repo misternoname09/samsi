@@ -23,6 +23,11 @@ export function formatFileSize(bytes) {
   return `${(bytes / (1024 * 1024)).toFixed(2).replace('.', ',')} Mo`;
 }
 
+export function isImageFile(type = '', nom = '') {
+  if (String(type).toLowerCase().startsWith('image/')) return true;
+  return /\.(png|jpe?g|gif|webp)$/i.test(String(nom));
+}
+
 export function getFileBadge(type = '', nom = '') {
   const lower = nom.toLowerCase();
   if (type === 'application/pdf' || lower.endsWith('.pdf')) {

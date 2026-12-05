@@ -29,6 +29,7 @@ export function createApp({ serveFrontend = config.isProd } = {}) {
         directives: {
           ...helmet.contentSecurityPolicy.getDefaultDirectives(),
           'connect-src': ["'self'", 'ws:', 'wss:'],
+          'img-src': ["'self'", 'data:', 'blob:'],
         },
       },
     }),

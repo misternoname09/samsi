@@ -27,10 +27,12 @@ import {
   downloadAuthenticatedFile,
   formatFileSize,
   getFileBadge,
+  isImageFile,
   validateFileClient,
 } from '../lib/files.js';
 import MessageText from '../components/MessageText.jsx';
 import Avatar from '../components/Avatar.jsx';
+import AuthenticatedImage from '../components/AuthenticatedImage.jsx';
 
 const SALON_ICON = {
   GENERAL: Hash,
@@ -104,6 +106,7 @@ export default function SalonsPage() {
   const [anonyme, setAnonyme] = useState(false);
   const [replyTo, setReplyTo] = useState(null);
   const [attachedFile, setAttachedFile] = useState(null);
+  const [attachedPreviewUrl, setAttachedPreviewUrl] = useState(null);
   const [sending, setSending] = useState(false);
   const [typingUsers, setTypingUsers] = useState({});
 
@@ -115,6 +118,13 @@ export default function SalonsPage() {
   const bottomRef = useRef(null);
   const inputRef = useRef(null);
   const fileInputRef = useRef(null);
+  const previewUrlRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
+    };
+  }, []);
   const typingTimerRef = useRef(null);
   const isTypingRef = useRef(false);
 
@@ -400,19 +410,39 @@ export default function SalonsPage() {
     }
   }
 
+  function clearAttachment() {
+    if (previewUrlRef.current) {
+      URL.revokeObjectURL(previewUrlRef.current);
+      previewUrlRef.current = null;
+    }
+    setAttachedPreviewUrl(null);
+    setAttachedFile(null);
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  }
+
   function handleAttachChange(e) {
     const file = e.target.files?.[0] ?? null;
     setActionError('');
     if (!file) {
-      setAttachedFile(null);
+      clearAttachment();
       return;
     }
     const validationErr = validateFileClient(file);
     if (validationErr) {
       setActionError(validationErr);
-      setAttachedFile(null);
-      if (fileInputRef.current) fileInputRef.current.value = '';
+      clearAttachment();
       return;
+    }
+    if (previewUrlRef.current) {
+      URL.revokeObjectURL(previewUrlRef.current);
+      previewUrlRef.current = null;
+    }
+    if (isImageFile(file.type, file.name)) {
+      const nextUrl = URL.createObjectURL(file);
+      previewUrlRef.current = nextUrl;
+      setAttachedPreviewUrl(nextUrl);
+    } else {
+      setAttachedPreviewUrl(null);
     }
     setAttachedFile(file);
   }
@@ -447,8 +477,7 @@ export default function SalonsPage() {
           body: formData,
         });
         createdMsg = data.message;
-        setAttachedFile(null);
-        if (fileInputRef.current) fileInputRef.current.value = '';
+        clearAttachment();
       } else {
         const payload = {
           salonId: routeSalonId,
@@ -817,34 +846,54 @@ export default function SalonsPage() {
                             </div>
                           )}
 
-                          <div className="mt-0.5">
-                            <MessageText texte={msg.texte} memberNames={memberNames} currentUserName={user.nom} />
-                          </div>
+                          {(() => {
+                            const hasInlineImage = msg.fichiers?.some((f) => isImageFile(f.type, f.nom));
+                            const isDefaultFileLabel =
+                              hasInlineImage &&
+                              msg.fichiers.length === 1 &&
+                              msg.texte === `Fichier partagé : ${msg.fichiers[0].nom}`;
+                            return (
+                              <>
+                                {!isDefaultFileLabel && (
+                                  <div className="mt-0.5">
+                                    <MessageText
+                                      texte={msg.texte}
+                                      memberNames={memberNames}
+                                      currentUserName={user.nom}
+                                    />
+                                  </div>
+                                )}
 
-                          {msg.fichiers?.length > 0 && (
-                            <div className="mt-2 flex flex-wrap gap-2">
-                              {msg.fichiers.map((f) => {
-                                const badge = getFileBadge(f.type, f.nom);
-                                return (
-                                  <button
-                                    key={f.id}
-                                    type="button"
-                                    onClick={() => handleDownloadFile(f)}
-                                    className="inline-flex max-w-full items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-left text-xs shadow-2xs transition hover:border-indigo-300 hover:bg-indigo-50/40 dark:border-slate-700 dark:bg-slate-900 dark:hover:border-indigo-700"
-                                  >
-                                    <span className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold ${badge.className}`}>
-                                      {badge.label}
-                                    </span>
-                                    <span className="min-w-0 truncate font-medium text-slate-800 dark:text-slate-100">
-                                      {f.nom}
-                                    </span>
-                                    <span className="shrink-0 text-slate-400">({formatFileSize(f.taille)})</span>
-                                    <Download className="h-3.5 w-3.5 shrink-0 text-indigo-600 dark:text-indigo-400" />
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          )}
+                                {msg.fichiers?.length > 0 && (
+                                  <div className="mt-2 flex flex-col items-start gap-2">
+                                    {msg.fichiers.map((f) => {
+                                      if (isImageFile(f.type, f.nom)) {
+                                        return <AuthenticatedImage key={f.id} fichier={f} variant="chat" />;
+                                      }
+                                      const badge = getFileBadge(f.type, f.nom);
+                                      return (
+                                        <button
+                                          key={f.id}
+                                          type="button"
+                                          onClick={() => handleDownloadFile(f)}
+                                          className="inline-flex max-w-full items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-left text-xs shadow-2xs transition hover:border-indigo-300 hover:bg-indigo-50/40 dark:border-slate-700 dark:bg-slate-900 dark:hover:border-indigo-700"
+                                        >
+                                          <span className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold ${badge.className}`}>
+                                            {badge.label}
+                                          </span>
+                                          <span className="min-w-0 truncate font-medium text-slate-800 dark:text-slate-100">
+                                            {f.nom}
+                                          </span>
+                                          <span className="shrink-0 text-slate-400">({formatFileSize(f.taille)})</span>
+                                          <Download className="h-3.5 w-3.5 shrink-0 text-indigo-600 dark:text-indigo-400" />
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                )}
+                              </>
+                            );
+                          })()}
                         </div>
 
                         {/* Actions message */}
@@ -957,26 +1006,34 @@ export default function SalonsPage() {
                 )}
 
                 {attachedFile && (
-                  <div className="mb-2 flex items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50/70 px-3 py-1.5 text-xs dark:border-emerald-900/60 dark:bg-emerald-950/40">
-                    <div className="flex min-w-0 items-center gap-2">
-                      <Paperclip className="h-3.5 w-3.5 shrink-0 text-emerald-700 dark:text-emerald-300" />
-                      <span className="truncate font-medium text-emerald-900 dark:text-emerald-200">
-                        {attachedFile.name}
-                      </span>
-                      <span className="shrink-0 text-emerald-700/80 dark:text-emerald-300/80">
-                        ({formatFileSize(attachedFile.size)})
-                      </span>
+                  <div className="mb-2 flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-xs dark:border-emerald-900/60 dark:bg-emerald-950/40">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      {attachedPreviewUrl ? (
+                        <img
+                          src={attachedPreviewUrl}
+                          alt={attachedFile.name}
+                          className="h-12 w-12 shrink-0 rounded-lg border border-emerald-200 object-cover dark:border-emerald-800"
+                        />
+                      ) : (
+                        <Paperclip className="h-4 w-4 shrink-0 text-emerald-700 dark:text-emerald-300" />
+                      )}
+                      <div className="min-w-0">
+                        <p className="truncate font-semibold text-emerald-900 dark:text-emerald-200">
+                          {attachedFile.name}
+                        </p>
+                        <p className="text-[11px] text-emerald-700/80 dark:text-emerald-300/80">
+                          {formatFileSize(attachedFile.size)}
+                          {attachedPreviewUrl ? ' · Aperçu photo prêt' : ''}
+                        </p>
+                      </div>
                     </div>
                     <button
                       type="button"
-                      onClick={() => {
-                        setAttachedFile(null);
-                        if (fileInputRef.current) fileInputRef.current.value = '';
-                      }}
-                      className="rounded p-0.5 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+                      onClick={clearAttachment}
+                      className="rounded-lg p-1 text-slate-500 hover:bg-white/70 hover:text-slate-800 dark:hover:bg-slate-800 dark:hover:text-slate-200"
                       aria-label="Retirer la pièce jointe"
                     >
-                      <X className="h-3.5 w-3.5" />
+                      <X className="h-4 w-4" />
                     </button>
                   </div>
                 )}

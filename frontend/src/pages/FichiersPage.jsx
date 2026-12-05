@@ -21,8 +21,10 @@ import {
   downloadAuthenticatedFile,
   formatFileSize,
   getFileBadge,
+  isImageFile,
   validateFileClient,
 } from '../lib/files.js';
+import AuthenticatedImage from '../components/AuthenticatedImage.jsx';
 
 function formatDate(iso) {
   return new Date(iso).toLocaleDateString('fr-FR', {
@@ -49,6 +51,7 @@ export default function FichiersPage() {
   // Upload + Drag & Drop
   const [uploadSalonId, setUploadSalonId] = useState(routeSalonId ?? '');
   const [selectedFile, setSelectedFile] = useState(null);
+  const [selectedPreviewUrl, setSelectedPreviewUrl] = useState(null);
   const [caption, setCaption] = useState('');
   const [uploading, setUploading] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -57,6 +60,13 @@ export default function FichiersPage() {
   const [downloadingId, setDownloadingId] = useState(null);
 
   const fileInputRef = useRef(null);
+  const previewUrlRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
+    };
+  }, []);
 
   const effectiveUploadSalonId = uploadSalonId || routeSalonId || salons[0]?.id || '';
 
@@ -111,19 +121,39 @@ export default function FichiersPage() {
     );
   }, [fichiers, search]);
 
+  function clearSelectedFile() {
+    if (previewUrlRef.current) {
+      URL.revokeObjectURL(previewUrlRef.current);
+      previewUrlRef.current = null;
+    }
+    setSelectedPreviewUrl(null);
+    setSelectedFile(null);
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  }
+
   function pickFile(file) {
     setError('');
     setSuccess('');
     if (!file) {
-      setSelectedFile(null);
+      clearSelectedFile();
       return;
     }
     const validationError = validateFileClient(file);
     if (validationError) {
       setError(validationError);
-      setSelectedFile(null);
-      if (fileInputRef.current) fileInputRef.current.value = '';
+      clearSelectedFile();
       return;
+    }
+    if (previewUrlRef.current) {
+      URL.revokeObjectURL(previewUrlRef.current);
+      previewUrlRef.current = null;
+    }
+    if (isImageFile(file.type, file.name)) {
+      const nextUrl = URL.createObjectURL(file);
+      previewUrlRef.current = nextUrl;
+      setSelectedPreviewUrl(nextUrl);
+    } else {
+      setSelectedPreviewUrl(null);
     }
     setSelectedFile(file);
   }
@@ -156,9 +186,8 @@ export default function FichiersPage() {
         setFichiers((prev) => (prev.some((f) => f.id === data.fichier.id) ? prev : [data.fichier, ...prev]));
       }
       setSuccess(`Fichier « ${data.fichier.nom} » partagé avec succès.`);
-      setSelectedFile(null);
+      clearSelectedFile();
       setCaption('');
-      if (fileInputRef.current) fileInputRef.current.value = '';
     } catch (err) {
       setError(err.message);
     } finally {
@@ -298,11 +327,19 @@ export default function FichiersPage() {
             onChange={(e) => pickFile(e.target.files?.[0] ?? null)}
             className="hidden"
           />
-          <CloudUpload
-            className={`mb-2 h-8 w-8 ${
-              selectedFile ? 'text-emerald-600 dark:text-emerald-400' : 'text-indigo-500 dark:text-indigo-400'
-            }`}
-          />
+          {selectedPreviewUrl ? (
+            <img
+              src={selectedPreviewUrl}
+              alt={selectedFile?.name ?? 'Aperçu'}
+              className="mb-3 max-h-40 rounded-xl border border-emerald-200 object-contain shadow-xs dark:border-emerald-800"
+            />
+          ) : (
+            <CloudUpload
+              className={`mb-2 h-8 w-8 ${
+                selectedFile ? 'text-emerald-600 dark:text-emerald-400' : 'text-indigo-500 dark:text-indigo-400'
+              }`}
+            />
+          )}
           {selectedFile ? (
             <div className="flex flex-wrap items-center justify-center gap-2">
               <span className="text-sm font-bold text-emerald-800 dark:text-emerald-200">{selectedFile.name}</span>
@@ -313,8 +350,7 @@ export default function FichiersPage() {
                 type="button"
                 onClick={(e) => {
                   e.stopPropagation();
-                  setSelectedFile(null);
-                  if (fileInputRef.current) fileInputRef.current.value = '';
+                  clearSelectedFile();
                 }}
                 aria-label="Retirer le fichier"
                 className="rounded-full p-1 text-slate-500 hover:bg-white hover:text-rose-600 dark:hover:bg-slate-800"
@@ -413,10 +449,14 @@ export default function FichiersPage() {
                   key={f.id}
                   className="flex flex-col gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/50 p-3.5 transition hover:border-indigo-200 hover:bg-white sm:flex-row sm:items-center sm:justify-between dark:border-slate-800/80 dark:bg-slate-950/40 dark:hover:border-indigo-900 dark:hover:bg-slate-900"
                 >
-                  <div className="flex min-w-0 items-start gap-3">
-                    <span className={`mt-0.5 shrink-0 rounded-xl px-2.5 py-1.5 text-[11px] font-extrabold ${badge.className}`}>
-                      {badge.label}
-                    </span>
+                  <div className="flex min-w-0 items-center gap-3">
+                    {isImageFile(f.type, f.nom) ? (
+                      <AuthenticatedImage fichier={f} variant="thumb" />
+                    ) : (
+                      <span className={`shrink-0 rounded-xl px-2.5 py-1.5 text-[11px] font-extrabold ${badge.className}`}>
+                        {badge.label}
+                      </span>
+                    )}
                     <div className="min-w-0">
                       <p className="truncate text-sm font-bold">{f.nom}</p>
                       <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400">
