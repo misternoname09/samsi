@@ -1,8 +1,11 @@
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, it, expect } from 'vitest';
 import request from 'supertest';
 import { createApp } from '../src/app.js';
 
 const app = createApp();
+const frontendDist = fileURLToPath(new URL('../../frontend/dist/index.html', import.meta.url));
 
 describe('Socle API', () => {
   it('GET /api/health répond ok avec la base de données', async () => {
@@ -33,7 +36,7 @@ describe('Socle API', () => {
     expect(res.headers['content-security-policy']).toMatch(/connect-src[^;]*wss:/);
   });
 
-  it('sert le frontend compilé et les routes SPA en mode production', async () => {
+  it.skipIf(!existsSync(frontendDist))('sert le frontend compilé et les routes SPA en mode production', async () => {
     const prodApp = createApp({ serveFrontend: true });
     const home = await request(prodApp).get('/');
     expect(home.status).toBe(200);
