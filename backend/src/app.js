@@ -11,6 +11,9 @@ import adminRouter from './routes/admin.js';
 import salonsRouter from './routes/salons.js';
 import directMessagesRouter from './routes/directMessages.js';
 import fichiersRouter from './routes/fichiers.js';
+import annoncesRouter from './routes/annonces.js';
+import publicationsRouter from './routes/publications.js';
+import evenementsRouter from './routes/evenements.js';
 import { errorHandler, notFound } from './middleware/errors.js';
 
 const frontendDist = fileURLToPath(new URL('../../frontend/dist', import.meta.url));
@@ -33,6 +36,9 @@ export function createApp() {
   api.use('/salons', salonsRouter);
   api.use('/messages-prives', directMessagesRouter);
   api.use('/fichiers', fichiersRouter);
+  api.use('/annonces', annoncesRouter);
+  api.use('/publications', publicationsRouter);
+  api.use('/evenements', evenementsRouter);
   api.use(notFound);
   app.use('/api', api);
 
