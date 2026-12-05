@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
-import { LogOut, Menu, Moon, Shield, Sun, X } from 'lucide-react';
+import { Hash, LogOut, Menu, Moon, Shield, Sun, X } from 'lucide-react';
 import { useTheme } from '../hooks/useTheme.js';
 import { useAuth } from '../hooks/useAuth.js';
 import { getRoleMeta } from '../lib/roles.js';
@@ -41,9 +41,14 @@ export default function Header() {
 
           <nav className="hidden items-center gap-1 md:flex" aria-label="Navigation principale">
             {user && (
-              <NavLink to="/" end className={navLinkClass}>
-                Accueil
-              </NavLink>
+              <>
+                <NavLink to="/" end className={navLinkClass}>
+                  Accueil
+                </NavLink>
+                <NavLink to="/salons" className={navLinkClass}>
+                  Salons
+                </NavLink>
+              </>
             )}
             <NavLink to="/confidentialite" className={navLinkClass}>
               Confidentialité
@@ -124,6 +129,12 @@ export default function Header() {
               <div className="flex flex-col gap-1">
                 <NavLink to="/" end className={navLinkClass} onClick={() => setMenuOpen(false)}>
                   Accueil
+                </NavLink>
+                <NavLink to="/salons" className={navLinkClass} onClick={() => setMenuOpen(false)}>
+                  <span className="inline-flex items-center gap-1.5">
+                    <Hash className="h-4 w-4" aria-hidden="true" />
+                    Salons
+                  </span>
                 </NavLink>
                 <NavLink to="/confidentialite" className={navLinkClass} onClick={() => setMenuOpen(false)}>
                   <span className="inline-flex items-center gap-1.5">

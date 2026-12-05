@@ -8,6 +8,7 @@ import healthRouter from './routes/health.js';
 import authRouter from './routes/auth.js';
 import classeRouter from './routes/classe.js';
 import adminRouter from './routes/admin.js';
+import salonsRouter from './routes/salons.js';
 import { errorHandler, notFound } from './middleware/errors.js';
 
 const frontendDist = fileURLToPath(new URL('../../frontend/dist', import.meta.url));
@@ -27,6 +28,7 @@ export function createApp() {
   api.use('/auth', authRouter);
   api.use('/classe', classeRouter);
   api.use('/admin', adminRouter);
+  api.use('/salons', salonsRouter);
   api.use(notFound);
   app.use('/api', api);
 

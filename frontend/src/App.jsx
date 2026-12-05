@@ -5,6 +5,7 @@ import { ProtectedRoute, PublicOnlyRoute } from './components/RouteGuards.jsx';
 import LoginPage from './pages/LoginPage.jsx';
 import RegisterPage from './pages/RegisterPage.jsx';
 import DashboardPage from './pages/DashboardPage.jsx';
+import SalonsPage from './pages/SalonsPage.jsx';
 import PrivacyPage from './pages/PrivacyPage.jsx';
 
 export default function App() {
@@ -37,6 +38,22 @@ export default function App() {
                 element={
                   <ProtectedRoute>
                     <DashboardPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/salons"
+                element={
+                  <ProtectedRoute>
+                    <SalonsPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/salons/:salonId"
+                element={
+                  <ProtectedRoute>
+                    <SalonsPage />
                   </ProtectedRoute>
                 }
               />

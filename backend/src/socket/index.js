@@ -1,12 +1,27 @@
 import { Server } from 'socket.io';
+import { ZodError } from 'zod';
 import { config } from '../config/env.js';
 import { prisma } from '../db/prisma.js';
+import { ROLES } from '../db/constants.js';
 import { verifyToken } from '../utils/jwt.js';
 import { extractBearerToken } from '../middleware/auth.js';
+import { AppError } from '../utils/AppError.js';
+import { serializeMessage } from '../utils/serializers.js';
+import { assertSalonAccess, createSalonMessage } from '../services/messages.js';
+
+function formatSocketError(err) {
+  if (err instanceof ZodError) {
+    return err.issues[0]?.message ?? 'Données invalides.';
+  }
+  if (err instanceof AppError) {
+    return err.message;
+  }
+  return 'Erreur interne du serveur.';
+}
 
 /**
  * Initialise le serveur temps réel Socket.IO avec authentification JWT obligatoire.
- * Chaque socket rejoint automatiquement les salles de sa classe et sa salle personnelle.
+ * Chaque socket rejoint sa classe, sa room personnelle, puis les salons autorisés.
  */
 export function initSocket(httpServer) {
   const io = new Server(httpServer, {
@@ -49,11 +64,62 @@ export function initSocket(httpServer) {
   io.on('connection', (socket) => {
     const { id, nom, role, classeId } = socket.user;
     socket.join(`classe:${classeId}`);
+    socket.join(`classe:${classeId}:${role === ROLES.ADMIN ? 'admin' : 'members'}`);
     socket.join(`user:${id}`);
 
     socket.emit('bienvenue', {
       message: `Connecté en temps réel (${nom})`,
       user: { id, nom, role, classeId },
+    });
+
+    socket.on('salon:join', async (salonId, ack) => {
+      try {
+        if (typeof salonId !== 'string' || !salonId.trim()) {
+          throw AppError.badRequest('Identifiant de salon invalide.');
+        }
+        await assertSalonAccess(salonId, socket.user);
+        socket.join(`salon:${salonId}`);
+        socket.join(`salon:${salonId}:${role === ROLES.ADMIN ? 'admin' : 'members'}`);
+        ack?.({ ok: true, salonId });
+      } catch (err) {
+        ack?.({ ok: false, error: formatSocketError(err) });
+      }
+    });
+
+    socket.on('salon:leave', (salonId, ack) => {
+      if (typeof salonId === 'string' && salonId.trim()) {
+        socket.leave(`salon:${salonId}`);
+        socket.leave(`salon:${salonId}:admin`);
+        socket.leave(`salon:${salonId}:members`);
+      }
+      ack?.({ ok: true });
+    });
+
+    socket.on('message:send', async (payload, ack) => {
+      try {
+        if (!payload || typeof payload.salonId !== 'string') {
+          throw AppError.badRequest('Salon manquant.');
+        }
+        const created = await createSalonMessage({
+          salonId: payload.salonId,
+          user: socket.user,
+          input: payload,
+          io,
+        });
+        ack?.({ ok: true, message: serializeMessage(created, socket.user) });
+      } catch (err) {
+        ack?.({ ok: false, error: formatSocketError(err) });
+      }
+    });
+
+    socket.on('salon:typing', ({ salonId, typing } = {}) => {
+      if (typeof salonId !== 'string' || !socket.rooms.has(`salon:${salonId}`)) return;
+      socket.to(`salon:${salonId}`).emit('salon:typing', {
+        salonId,
+        userId: id,
+        nom,
+        typing: Boolean(typing),
+      });
     });
   });
 
