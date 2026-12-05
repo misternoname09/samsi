@@ -6,6 +6,7 @@ import LoginPage from './pages/LoginPage.jsx';
 import RegisterPage from './pages/RegisterPage.jsx';
 import DashboardPage from './pages/DashboardPage.jsx';
 import SalonsPage from './pages/SalonsPage.jsx';
+import MessagesPage from './pages/MessagesPage.jsx';
 import PrivacyPage from './pages/PrivacyPage.jsx';
 
 export default function App() {
@@ -54,6 +55,22 @@ export default function App() {
                 element={
                   <ProtectedRoute>
                     <SalonsPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/messages"
+                element={
+                  <ProtectedRoute>
+                    <MessagesPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/messages/:peerId"
+                element={
+                  <ProtectedRoute>
+                    <MessagesPage />
                   </ProtectedRoute>
                 }
               />

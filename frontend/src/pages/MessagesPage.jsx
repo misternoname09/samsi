@@ -1,0 +1,741 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import {
+  AlertCircle,
+  ArrowLeft,
+  Check,
+  CheckCheck,
+  ChevronUp,
+  CornerUpLeft,
+  Mail,
+  Search,
+  Send,
+  Trash2,
+  X,
+} from 'lucide-react';
+import { useAuth } from '../hooks/useAuth.js';
+import { api } from '../lib/api.js';
+import { socket } from '../lib/socket.js';
+import { getRoleMeta } from '../lib/roles.js';
+
+function formatTime(iso) {
+  if (!iso) return '';
+  const date = new Date(iso);
+  const now = new Date();
+  const sameDay =
+    date.getDate() === now.getDate() &&
+    date.getMonth() === now.getMonth() &&
+    date.getFullYear() === now.getFullYear();
+
+  if (sameDay) {
+    return date.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  }
+  return date.toLocaleString('fr-FR', {
+    day: '2-digit',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+function getInitials(nom) {
+  if (!nom) return '?';
+  return nom
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() ?? '')
+    .join('');
+}
+
+export default function MessagesPage() {
+  const { user } = useAuth();
+  const { peerId: routePeerId } = useParams();
+  const navigate = useNavigate();
+
+  const [conversations, setConversations] = useState([]);
+  const [loadingList, setLoadingList] = useState(true);
+  const [search, setSearch] = useState('');
+
+  const [threadState, setThreadState] = useState({
+    peerId: null,
+    peer: null,
+    messages: [],
+    hasMore: false,
+    nextCursor: null,
+    error: '',
+  });
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const [actionError, setActionError] = useState('');
+
+  const [texte, setTexte] = useState('');
+  const [replyTo, setReplyTo] = useState(null);
+  const [sending, setSending] = useState(false);
+  const [peerTyping, setPeerTyping] = useState(false);
+
+  const containerRef = useRef(null);
+  const bottomRef = useRef(null);
+  const inputRef = useRef(null);
+  const typingTimerRef = useRef(null);
+  const isTypingRef = useRef(false);
+
+  const isThreadLoaded = threadState.peerId === routePeerId;
+  const messages = isThreadLoaded ? threadState.messages : [];
+  const activePeer = isThreadLoaded
+    ? threadState.peer
+    : conversations.find((c) => c.peer.id === routePeerId)?.peer ?? null;
+  const hasMore = isThreadLoaded ? threadState.hasMore : false;
+  const nextCursor = isThreadLoaded ? threadState.nextCursor : null;
+  const loadingThread = Boolean(routePeerId) && !isThreadLoaded;
+  const error = actionError || (isThreadLoaded ? threadState.error : '');
+
+  const filteredConversations = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return conversations;
+    return conversations.filter((c) => c.peer.nom.toLowerCase().includes(q));
+  }, [conversations, search]);
+
+  const loadConversations = useCallback(async () => {
+    const data = await api('/messages-prives/conversations');
+    setConversations(data.conversations);
+    return data.conversations;
+  }, []);
+
+  // Chargement initial de la liste des conversations
+  useEffect(() => {
+    let active = true;
+    api('/messages-prives/conversations')
+      .then((data) => {
+        if (!active) return;
+        const list = data.conversations;
+        setConversations(list);
+        if (!routePeerId && list.length > 0 && window.innerWidth >= 768) {
+          navigate(`/messages/${list[0].peer.id}`, { replace: true });
+        }
+      })
+      .catch((err) => {
+        if (active) setActionError(err.message);
+      })
+      .finally(() => {
+        if (active) setLoadingList(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [navigate, routePeerId]);
+
+  // Chargement du fil actif + marquage automatique comme lu
+  useEffect(() => {
+    if (!routePeerId) return undefined;
+
+    let active = true;
+
+    api(`/messages-prives/avec/${routePeerId}?limit=30`)
+      .then((data) => {
+        if (!active) return;
+        setThreadState({
+          peerId: routePeerId,
+          peer: data.peer,
+          messages: data.messages,
+          hasMore: data.hasMore,
+          nextCursor: data.nextCursor,
+          error: '',
+        });
+        setActionError('');
+        setReplyTo(null);
+        setPeerTyping(false);
+
+        // Marque les messages reçus comme lus
+        const hasUnreadFromPeer = data.messages.some(
+          (m) => m.auteurId === routePeerId && m.destinataireId === user.id && !m.luAt,
+        );
+        if (hasUnreadFromPeer) {
+          api(`/messages-prives/avec/${routePeerId}/lu`, { method: 'POST' })
+            .then(() => {
+              if (!active) return;
+              setConversations((prev) =>
+                prev.map((c) => (c.peer.id === routePeerId ? { ...c, nonLus: 0 } : c)),
+              );
+            })
+            .catch(() => {});
+        }
+
+        requestAnimationFrame(() => {
+          bottomRef.current?.scrollIntoView({ behavior: 'auto' });
+        });
+      })
+      .catch((err) => {
+        if (!active) return;
+        setThreadState({
+          peerId: routePeerId,
+          peer: null,
+          messages: [],
+          hasMore: false,
+          nextCursor: null,
+          error: err.message,
+        });
+      });
+
+    return () => {
+      active = false;
+      if (isTypingRef.current) {
+        socket.emit('dm:typing', { destinataireId: routePeerId, typing: false });
+        isTypingRef.current = false;
+      }
+      clearTimeout(typingTimerRef.current);
+    };
+  }, [routePeerId, user.id]);
+
+  // Événements temps réel Socket.IO (nouveaux MP, lus, supprimés, frappe)
+  useEffect(() => {
+    const onNewDm = (msg) => {
+      const otherPeerId = msg.auteurId === user.id ? msg.destinataireId : msg.auteurId;
+      const isActiveConv = routePeerId && otherPeerId === routePeerId;
+      const isIncoming = msg.destinataireId === user.id;
+
+      // Met à jour la barre latérale des conversations
+      setConversations((prev) => {
+        const updated = prev.map((c) => {
+          if (c.peer.id !== otherPeerId) return c;
+          return {
+            ...c,
+            nonLus: isIncoming && !isActiveConv ? c.nonLus + 1 : isActiveConv ? 0 : c.nonLus,
+            dernierMessage: {
+              id: msg.id,
+              texte: msg.texte,
+              estMoi: msg.auteurId === user.id,
+              luAt: msg.luAt,
+              createdAt: msg.createdAt,
+            },
+          };
+        });
+        return [...updated].sort((a, b) => {
+          if (a.dernierMessage && b.dernierMessage) {
+            return new Date(b.dernierMessage.createdAt) - new Date(a.dernierMessage.createdAt);
+          }
+          if (a.dernierMessage) return -1;
+          if (b.dernierMessage) return 1;
+          return a.peer.nom.localeCompare(b.peer.nom, 'fr');
+        });
+      });
+
+      if (isActiveConv) {
+        setThreadState((prev) => {
+          if (prev.peerId !== routePeerId) return prev;
+          if (prev.messages.some((m) => m.id === msg.id)) return prev;
+          return { ...prev, messages: [...prev.messages, msg] };
+        });
+        setPeerTyping(false);
+
+        if (isIncoming) {
+          socket.emit('dm:read', { peerId: routePeerId });
+        }
+
+        requestAnimationFrame(() => {
+          bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+        });
+      }
+    };
+
+    const onDmRead = ({ parUserId, luAt }) => {
+      if (parUserId !== routePeerId) return;
+      setThreadState((prev) => {
+        if (prev.peerId !== routePeerId) return prev;
+        return {
+          ...prev,
+          messages: prev.messages.map((m) =>
+            m.auteurId === user.id && !m.luAt ? { ...m, luAt } : m,
+          ),
+        };
+      });
+    };
+
+    const onDmDeleted = ({ id }) => {
+      setThreadState((prev) =>
+        prev.peerId
+          ? { ...prev, messages: prev.messages.filter((m) => m.id !== id) }
+          : prev,
+      );
+      loadConversations().catch(() => {});
+    };
+
+    const onDmTyping = ({ userId, typing }) => {
+      if (userId === routePeerId) {
+        setPeerTyping(Boolean(typing));
+      }
+    };
+
+    socket.on('dm:new', onNewDm);
+    socket.on('dm:read', onDmRead);
+    socket.on('dm:deleted', onDmDeleted);
+    socket.on('dm:typing', onDmTyping);
+
+    return () => {
+      socket.off('dm:new', onNewDm);
+      socket.off('dm:read', onDmRead);
+      socket.off('dm:deleted', onDmDeleted);
+      socket.off('dm:typing', onDmTyping);
+    };
+  }, [routePeerId, user.id, loadConversations]);
+
+  const handleLoadOlder = useCallback(async () => {
+    if (!routePeerId || !nextCursor || loadingOlder) return;
+    const container = containerRef.current;
+    const prevHeight = container?.scrollHeight ?? 0;
+
+    setLoadingOlder(true);
+    try {
+      const data = await api(
+        `/messages-prives/avec/${routePeerId}?limit=30&cursor=${encodeURIComponent(nextCursor)}`,
+      );
+      setThreadState((prev) => {
+        if (prev.peerId !== routePeerId) return prev;
+        const existing = new Set(prev.messages.map((m) => m.id));
+        const older = data.messages.filter((m) => !existing.has(m.id));
+        return {
+          ...prev,
+          messages: [...older, ...prev.messages],
+          hasMore: data.hasMore,
+          nextCursor: data.nextCursor,
+        };
+      });
+      requestAnimationFrame(() => {
+        if (container) container.scrollTop = container.scrollHeight - prevHeight;
+      });
+    } catch (err) {
+      setActionError(err.message);
+    } finally {
+      setLoadingOlder(false);
+    }
+  }, [routePeerId, nextCursor, loadingOlder]);
+
+  function emitTyping(active) {
+    if (!routePeerId || !socket.connected) return;
+    if (active && !isTypingRef.current) {
+      isTypingRef.current = true;
+      socket.emit('dm:typing', { destinataireId: routePeerId, typing: true });
+    }
+    clearTimeout(typingTimerRef.current);
+    if (active) {
+      typingTimerRef.current = setTimeout(() => {
+        if (isTypingRef.current) {
+          isTypingRef.current = false;
+          socket.emit('dm:typing', { destinataireId: routePeerId, typing: false });
+        }
+      }, 2000);
+    } else if (isTypingRef.current) {
+      isTypingRef.current = false;
+      socket.emit('dm:typing', { destinataireId: routePeerId, typing: false });
+    }
+  }
+
+  async function handleSend(e) {
+    e?.preventDefault();
+    const trimmed = texte.trim();
+    if (!trimmed || !routePeerId || sending) return;
+
+    setSending(true);
+    setActionError('');
+    emitTyping(false);
+
+    const payload = {
+      destinataireId: routePeerId,
+      texte: trimmed,
+      parentId: replyTo?.id ?? null,
+    };
+
+    try {
+      let created;
+      if (socket.connected) {
+        const ack = await new Promise((resolve) => {
+          socket.timeout(4000).emit('dm:send', payload, (err, res) => {
+            if (err) resolve({ ok: false, fallback: true });
+            else resolve(res);
+          });
+        });
+        if (ack?.ok) {
+          created = ack.message;
+        } else if (ack?.fallback) {
+          const data = await api(`/messages-prives/avec/${routePeerId}`, { method: 'POST', body: payload });
+          created = data.message;
+        } else {
+          throw new Error(ack?.error ?? "Impossible d'envoyer le message privé.");
+        }
+      } else {
+        const data = await api(`/messages-prives/avec/${routePeerId}`, { method: 'POST', body: payload });
+        created = data.message;
+      }
+
+      if (created) {
+        setThreadState((prev) =>
+          prev.peerId === routePeerId && !prev.messages.some((m) => m.id === created.id)
+            ? { ...prev, messages: [...prev.messages, created] }
+            : prev,
+        );
+      }
+      setTexte('');
+      setReplyTo(null);
+      requestAnimationFrame(() => {
+        bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+        inputRef.current?.focus();
+      });
+    } catch (err) {
+      setActionError(err.message);
+    } finally {
+      setSending(false);
+    }
+  }
+
+  async function handleDelete(msg) {
+    try {
+      await api(`/messages-prives/message/${msg.id}`, { method: 'DELETE' });
+      setThreadState((prev) =>
+        prev.peerId === routePeerId
+          ? { ...prev, messages: prev.messages.filter((m) => m.id !== msg.id) }
+          : prev,
+      );
+      loadConversations().catch(() => {});
+    } catch (err) {
+      setActionError(err.message);
+    }
+  }
+
+  return (
+    <div className="mx-auto flex h-[calc(100dvh-3.5rem)] max-w-6xl overflow-hidden md:px-4 md:py-4">
+      <div className="flex h-full w-full overflow-hidden border-slate-200 bg-white md:rounded-2xl md:border md:shadow-sm dark:border-slate-800 dark:bg-slate-900">
+        {/* Barre latérale des conversations */}
+        <aside
+          className={`${
+            routePeerId ? 'hidden md:flex' : 'flex'
+          } w-full shrink-0 flex-col border-r border-slate-200 bg-slate-50/70 md:w-80 dark:border-slate-800 dark:bg-slate-950/50`}
+        >
+          <div className="border-b border-slate-200 p-3 dark:border-slate-800">
+            <h1 className="mb-2.5 text-sm font-bold uppercase tracking-wide text-slate-600 dark:text-slate-300">
+              Messages privés
+            </h1>
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Rechercher un camarade…"
+                className="w-full rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900"
+              />
+            </div>
+          </div>
+
+          <div className="flex-1 overflow-y-auto p-2">
+            {loadingList ? (
+              <p className="px-3 py-4 text-xs text-slate-500">Chargement des conversations…</p>
+            ) : filteredConversations.length === 0 ? (
+              <p className="px-3 py-6 text-center text-xs text-slate-500">Aucun membre trouvé.</p>
+            ) : (
+              <ul className="space-y-1">
+                {filteredConversations.map(({ peer, nonLus, dernierMessage }) => {
+                  const active = peer.id === routePeerId;
+                  return (
+                    <li key={peer.id}>
+                      <button
+                        type="button"
+                        onClick={() => navigate(`/messages/${peer.id}`)}
+                        className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition ${
+                          active
+                            ? 'bg-indigo-600 text-white shadow-xs'
+                            : 'text-slate-700 hover:bg-slate-200/70 dark:text-slate-200 dark:hover:bg-slate-800/80'
+                        }`}
+                      >
+                        <div
+                          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
+                            active
+                              ? 'bg-white/20 text-white'
+                              : 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200'
+                          }`}
+                        >
+                          {getInitials(peer.nom)}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <p className={`truncate text-sm ${nonLus > 0 && !active ? 'font-bold' : 'font-medium'}`}>
+                              {peer.nom}
+                            </p>
+                            {dernierMessage && (
+                              <span
+                                className={`shrink-0 text-[11px] ${
+                                  active ? 'text-indigo-100' : 'text-slate-400 dark:text-slate-500'
+                                }`}
+                              >
+                                {formatTime(dernierMessage.createdAt)}
+                              </span>
+                            )}
+                          </div>
+                          <div className="mt-0.5 flex items-center justify-between gap-2">
+                            <p
+                              className={`truncate text-xs ${
+                                active
+                                  ? 'text-indigo-100'
+                                  : nonLus > 0
+                                    ? 'font-medium text-slate-900 dark:text-slate-100'
+                                    : 'text-slate-500 dark:text-slate-400'
+                              }`}
+                            >
+                              {dernierMessage
+                                ? `${dernierMessage.estMoi ? 'Vous : ' : ''}${dernierMessage.texte}`
+                                : getRoleMeta(peer.role).label}
+                            </p>
+                            {nonLus > 0 && (
+                              <span
+                                className={`inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-1.5 text-[11px] font-bold ${
+                                  active ? 'bg-white text-indigo-700' : 'bg-rose-600 text-white'
+                                }`}
+                              >
+                                {nonLus}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        </aside>
+
+        {/* Zone de conversation 1-à-1 */}
+        <section className={`${routePeerId ? 'flex' : 'hidden md:flex'} min-w-0 flex-1 flex-col`}>
+          {!activePeer && !loadingThread ? (
+            <div className="flex flex-1 flex-col items-center justify-center p-8 text-center text-slate-500 dark:text-slate-400">
+              <Mail className="mb-3 h-10 w-10 opacity-40" />
+              <p className="text-sm font-medium">Sélectionnez un camarade pour ouvrir une conversation privée.</p>
+            </div>
+          ) : (
+            <>
+              {/* En-tête de la conversation */}
+              <div className="flex items-center gap-3 border-b border-slate-200 px-4 py-3 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => navigate('/messages')}
+                  className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100 md:hidden dark:text-slate-300 dark:hover:bg-slate-800"
+                  aria-label="Retour aux conversations"
+                >
+                  <ArrowLeft className="h-5 w-5" />
+                </button>
+                {activePeer && (
+                  <>
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-xs font-bold text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200">
+                      {getInitials(activePeer.nom)}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <h2 className="truncate text-base font-bold">{activePeer.nom}</h2>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${getRoleMeta(activePeer.role).badgeClass}`}
+                        >
+                          {getRoleMeta(activePeer.role).label}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        {peerTyping ? 'En train d’écrire…' : 'Conversation privée'}
+                      </p>
+                    </div>
+                  </>
+                )}
+              </div>
+
+              {error && (
+                <div
+                  role="alert"
+                  className="mx-4 mt-3 flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-200"
+                >
+                  <AlertCircle className="h-4 w-4 shrink-0" />
+                  <span>{error}</span>
+                </div>
+              )}
+
+              {/* Fil des messages */}
+              <div ref={containerRef} className="flex-1 space-y-2.5 overflow-y-auto px-4 py-4">
+                {hasMore && (
+                  <div className="flex justify-center pb-2">
+                    <button
+                      type="button"
+                      disabled={loadingOlder}
+                      onClick={handleLoadOlder}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                    >
+                      <ChevronUp className="h-3.5 w-3.5" />
+                      {loadingOlder ? 'Chargement…' : 'Charger les messages précédents'}
+                    </button>
+                  </div>
+                )}
+
+                {loadingThread ? (
+                  <p className="py-8 text-center text-sm text-slate-500">Chargement de la conversation…</p>
+                ) : messages.length === 0 ? (
+                  <p className="py-12 text-center text-sm text-slate-500 dark:text-slate-400">
+                    Aucun message avec {activePeer?.nom} pour le moment. Dites bonjour !
+                  </p>
+                ) : (
+                  messages.map((msg) => {
+                    const isMine = msg.auteurId === user.id || msg.estMoi;
+                    const canDelete = isMine || user.role === 'ADMIN';
+
+                    return (
+                      <div key={msg.id} className={`group flex items-end gap-1.5 ${isMine ? 'justify-end' : 'justify-start'}`}>
+                        {isMine && (
+                          <div className="flex shrink-0 items-center gap-0.5 opacity-100 sm:opacity-0 sm:group-hover:opacity-100">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setReplyTo(msg);
+                                inputRef.current?.focus();
+                              }}
+                              title="Répondre"
+                              aria-label="Répondre"
+                              className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                            >
+                              <CornerUpLeft className="h-3.5 w-3.5" />
+                            </button>
+                            {canDelete && (
+                              <button
+                                type="button"
+                                onClick={() => handleDelete(msg)}
+                                title="Supprimer"
+                                aria-label="Supprimer le message"
+                                className="rounded-lg p-1 text-slate-400 hover:bg-rose-100 hover:text-rose-600 dark:hover:bg-rose-950/50 dark:hover:text-rose-400"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        )}
+
+                        <div
+                          className={`max-w-[82%] rounded-2xl px-3.5 py-2.5 sm:max-w-[70%] ${
+                            isMine
+                              ? 'rounded-br-sm bg-indigo-600 text-white'
+                              : 'rounded-bl-sm bg-slate-100 text-slate-900 dark:bg-slate-800 dark:text-slate-100'
+                          }`}
+                        >
+                          {msg.parent && (
+                            <div
+                              className={`mb-1.5 rounded-lg border-l-2 px-2 py-1 text-xs ${
+                                isMine
+                                  ? 'border-indigo-200 bg-indigo-700/60 text-indigo-100'
+                                  : 'border-indigo-400 bg-white/70 text-slate-600 dark:bg-slate-900/60 dark:text-slate-300'
+                              }`}
+                            >
+                              <span className="font-semibold">{msg.parent.auteur?.nom}</span>
+                              <p className="truncate opacity-90">{msg.parent.texte}</p>
+                            </div>
+                          )}
+
+                          <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">{msg.texte}</p>
+
+                          <div
+                            className={`mt-1 flex items-center justify-end gap-1 text-[11px] ${
+                              isMine ? 'text-indigo-100/90' : 'text-slate-400 dark:text-slate-500'
+                            }`}
+                          >
+                            <time>{formatTime(msg.createdAt)}</time>
+                            {isMine &&
+                              (msg.luAt ? (
+                                <CheckCheck className="h-3.5 w-3.5 text-emerald-200" aria-label="Lu" title="Lu" />
+                              ) : (
+                                <Check className="h-3.5 w-3.5 opacity-80" aria-label="Envoyé" title="Envoyé" />
+                              ))}
+                          </div>
+                        </div>
+
+                        {!isMine && (
+                          <div className="flex shrink-0 items-center gap-0.5 opacity-100 sm:opacity-0 sm:group-hover:opacity-100">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setReplyTo(msg);
+                                inputRef.current?.focus();
+                              }}
+                              title="Répondre"
+                              aria-label="Répondre"
+                              className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                            >
+                              <CornerUpLeft className="h-3.5 w-3.5" />
+                            </button>
+                            {canDelete && (
+                              <button
+                                type="button"
+                                onClick={() => handleDelete(msg)}
+                                title="Supprimer"
+                                aria-label="Supprimer le message"
+                                className="rounded-lg p-1 text-slate-400 hover:bg-rose-100 hover:text-rose-600 dark:hover:bg-rose-950/50 dark:hover:text-rose-400"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })
+                )}
+                <div ref={bottomRef} />
+              </div>
+
+              {/* Zone d'envoi */}
+              <div className="border-t border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900">
+                {replyTo && (
+                  <div className="mb-2 flex items-center justify-between gap-2 rounded-lg border border-indigo-200 bg-indigo-50/70 px-3 py-1.5 text-xs dark:border-indigo-900/60 dark:bg-indigo-950/40">
+                    <div className="min-w-0 truncate">
+                      <span className="font-semibold text-indigo-800 dark:text-indigo-300">
+                        Réponse à {replyTo.auteur?.nom} :
+                      </span>{' '}
+                      <span className="text-slate-600 dark:text-slate-300">{replyTo.texte}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setReplyTo(null)}
+                      className="rounded p-0.5 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+                      aria-label="Annuler la réponse"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                )}
+
+                <form onSubmit={handleSend} className="flex items-end gap-2">
+                  <textarea
+                    ref={inputRef}
+                    rows={1}
+                    value={texte}
+                    onChange={(e) => {
+                      setTexte(e.target.value);
+                      emitTyping(Boolean(e.target.value.trim()));
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !e.shiftKey) {
+                        e.preventDefault();
+                        handleSend();
+                      }
+                    }}
+                    placeholder={`Écrire un message privé à ${activePeer?.nom ?? '…'}`}
+                    className="max-h-32 min-h-[2.625rem] flex-1 resize-none rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-950"
+                  />
+                  <button
+                    type="submit"
+                    disabled={!texte.trim() || sending}
+                    aria-label="Envoyer le message privé"
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <Send className="h-4 w-4" aria-hidden="true" />
+                    <span className="hidden sm:inline">Envoyer</span>
+                  </button>
+                </form>
+              </div>
+            </>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+}

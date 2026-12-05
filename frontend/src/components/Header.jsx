@@ -1,13 +1,15 @@
 import { useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
-import { Hash, LogOut, Menu, Moon, Shield, Sun, X } from 'lucide-react';
+import { Hash, LogOut, Mail, Menu, Moon, Shield, Sun, X } from 'lucide-react';
 import { useTheme } from '../hooks/useTheme.js';
 import { useAuth } from '../hooks/useAuth.js';
+import { useUnreadDms } from '../hooks/useUnreadDms.js';
 import { getRoleMeta } from '../lib/roles.js';
 
 export default function Header() {
   const { theme, toggle } = useTheme();
   const { user, logout } = useAuth();
+  const unreadDms = useUnreadDms(user?.id);
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -47,6 +49,19 @@ export default function Header() {
                 </NavLink>
                 <NavLink to="/salons" className={navLinkClass}>
                   Salons
+                </NavLink>
+                <NavLink to="/messages" className={navLinkClass}>
+                  <span className="inline-flex items-center gap-1.5">
+                    Messages
+                    {unreadDms > 0 && (
+                      <span
+                        className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-600 px-1.5 text-[11px] font-bold text-white"
+                        aria-label={`${unreadDms} messages non lus`}
+                      >
+                        {unreadDms}
+                      </span>
+                    )}
+                  </span>
                 </NavLink>
               </>
             )}
@@ -104,11 +119,14 @@ export default function Header() {
           <button
             type="button"
             onClick={() => setMenuOpen((o) => !o)}
-            className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 sm:hidden dark:text-slate-300 dark:hover:bg-slate-800"
+            className="relative rounded-lg p-2 text-slate-600 hover:bg-slate-100 sm:hidden dark:text-slate-300 dark:hover:bg-slate-800"
             aria-label={menuOpen ? 'Fermer le menu' : 'Ouvrir le menu'}
             aria-expanded={menuOpen}
           >
             {menuOpen ? <X className="h-5 w-5" aria-hidden="true" /> : <Menu className="h-5 w-5" aria-hidden="true" />}
+            {!menuOpen && unreadDms > 0 && (
+              <span className="absolute right-1 top-1 h-2.5 w-2.5 rounded-full bg-rose-600" />
+            )}
           </button>
         </div>
       </div>
@@ -134,6 +152,19 @@ export default function Header() {
                   <span className="inline-flex items-center gap-1.5">
                     <Hash className="h-4 w-4" aria-hidden="true" />
                     Salons
+                  </span>
+                </NavLink>
+                <NavLink to="/messages" className={navLinkClass} onClick={() => setMenuOpen(false)}>
+                  <span className="inline-flex w-full items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Mail className="h-4 w-4" aria-hidden="true" />
+                      Messages privés
+                    </span>
+                    {unreadDms > 0 && (
+                      <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-600 px-1.5 text-[11px] font-bold text-white">
+                        {unreadDms}
+                      </span>
+                    )}
                   </span>
                 </NavLink>
                 <NavLink to="/confidentialite" className={navLinkClass} onClick={() => setMenuOpen(false)}>

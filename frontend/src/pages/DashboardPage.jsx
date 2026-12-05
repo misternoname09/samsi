@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Check, Copy, Hash, Radio, ShieldCheck, UserPlus, Users } from 'lucide-react';
+import { Check, Copy, Hash, Mail, Radio, ShieldCheck, UserPlus, Users } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth.js';
+import { useUnreadDms } from '../hooks/useUnreadDms.js';
 import { api } from '../lib/api.js';
 import { socket } from '../lib/socket.js';
 import { getRoleMeta } from '../lib/roles.js';
@@ -9,6 +10,7 @@ import CreateUserForm from '../components/CreateUserForm.jsx';
 
 export default function DashboardPage() {
   const { user } = useAuth();
+  const unreadDms = useUnreadDms(user.id);
   const roleMeta = getRoleMeta(user.role);
 
   const [membres, setMembres] = useState([]);
@@ -74,7 +76,19 @@ export default function DashboardPage() {
             className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
           >
             <Hash className="h-3.5 w-3.5" aria-hidden="true" />
-            Ouvrir les salons
+            Salons
+          </Link>
+          <Link
+            to="/messages"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
+          >
+            <Mail className="h-3.5 w-3.5" aria-hidden="true" />
+            Messages privés
+            {unreadDms > 0 && (
+              <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold text-white">
+                {unreadDms}
+              </span>
+            )}
           </Link>
           <span
             className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 ${
@@ -170,9 +184,21 @@ export default function DashboardPage() {
                     </p>
                     {m.email && <p className="truncate text-xs text-slate-500 dark:text-slate-400">{m.email}</p>}
                   </div>
-                  <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold ${meta.badgeClass}`}>
-                    {meta.label}
-                  </span>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${meta.badgeClass}`}>
+                      {meta.label}
+                    </span>
+                    {!isMe && (
+                      <Link
+                        to={`/messages/${m.id}`}
+                        title={`Envoyer un message privé à ${m.nom}`}
+                        aria-label={`Envoyer un message privé à ${m.nom}`}
+                        className="rounded-lg p-1.5 text-slate-400 hover:bg-indigo-50 hover:text-indigo-600 dark:hover:bg-indigo-950/60 dark:hover:text-indigo-400"
+                      >
+                        <Mail className="h-4 w-4" aria-hidden="true" />
+                      </Link>
+                    )}
+                  </div>
                 </li>
               );
             })}

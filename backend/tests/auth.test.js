@@ -208,12 +208,12 @@ describe('Authentification et rôles', () => {
   });
 
   it('applique le rate limiting sur /api/auth/login après trop de tentatives', async () => {
-    let lastStatus = 401;
+    let lastStatus = 400;
     for (let i = 0; i < 27; i += 1) {
       const res = await request(app)
         .post('/api/auth/login')
         .set('x-enable-rate-limit', 'true')
-        .send({ email: 'ines.haddad@samsi.local', motDePasse: 'FauxMdp123' });
+        .send({ email: 'rate-limit-test', motDePasse: '' });
       lastStatus = res.status;
       if (lastStatus === 429) {
         expect(res.body.error).toMatch(/Trop de tentatives/);

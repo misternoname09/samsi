@@ -8,6 +8,11 @@ import { extractBearerToken } from '../middleware/auth.js';
 import { AppError } from '../utils/AppError.js';
 import { serializeMessage } from '../utils/serializers.js';
 import { assertSalonAccess, createSalonMessage } from '../services/messages.js';
+import {
+  assertPeerInSameClass,
+  createDirectMessage,
+  markConversationAsRead,
+} from '../services/directMessages.js';
 
 function formatSocketError(err) {
   if (err instanceof ZodError) {
@@ -120,6 +125,53 @@ export function initSocket(httpServer) {
         nom,
         typing: Boolean(typing),
       });
+    });
+
+    socket.on('dm:send', async (payload, ack) => {
+      try {
+        if (!payload || typeof payload.destinataireId !== 'string') {
+          throw AppError.badRequest('Destinataire manquant.');
+        }
+        const created = await createDirectMessage({
+          destinataireId: payload.destinataireId,
+          user: socket.user,
+          input: payload,
+          io,
+        });
+        ack?.({ ok: true, message: serializeMessage(created, socket.user) });
+      } catch (err) {
+        ack?.({ ok: false, error: formatSocketError(err) });
+      }
+    });
+
+    socket.on('dm:read', async ({ peerId } = {}, ack) => {
+      try {
+        if (typeof peerId !== 'string' || !peerId.trim()) {
+          throw AppError.badRequest('Interlocuteur manquant.');
+        }
+        const result = await markConversationAsRead({
+          peerId,
+          user: socket.user,
+          io,
+        });
+        ack?.({ ok: true, ...result });
+      } catch (err) {
+        ack?.({ ok: false, error: formatSocketError(err) });
+      }
+    });
+
+    socket.on('dm:typing', async ({ destinataireId, typing } = {}) => {
+      try {
+        if (typeof destinataireId !== 'string' || !destinataireId.trim()) return;
+        await assertPeerInSameClass(destinataireId, socket.user);
+        io.to(`user:${destinataireId}`).emit('dm:typing', {
+          userId: id,
+          nom,
+          typing: Boolean(typing),
+        });
+      } catch {
+        /* ignoré silencieusement */
+      }
     });
   });
 
