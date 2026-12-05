@@ -63,6 +63,83 @@ function buildMonthGrid(year, month) {
   return cells;
 }
 
+function getDateBadge(iso) {
+  const d = new Date(iso);
+  return {
+    day: String(d.getDate()).padStart(2, '0'),
+    month: d.toLocaleDateString('fr-FR', { month: 'short' }).replace('.', '').toUpperCase(),
+  };
+}
+
+function renderEventCard(ev, canManage, handleDelete) {
+  const badge = getDateBadge(ev.date);
+  return (
+    <article
+      key={ev.id}
+      className={`surface-card flex flex-col gap-3 p-4 transition sm:flex-row sm:items-start sm:justify-between ${
+        ev.rappelVeille
+          ? '!border-amber-300 ring-2 ring-amber-400/20 dark:!border-amber-700'
+          : ev.estPasse
+            ? 'opacity-65'
+            : 'hover:border-indigo-200 dark:hover:border-indigo-900'
+      }`}
+    >
+      <div className="flex min-w-0 items-start gap-3.5">
+        <div
+          className={`flex w-13 shrink-0 flex-col items-center justify-center rounded-2xl py-2 text-center text-white shadow-sm ${
+            ev.rappelVeille
+              ? 'bg-gradient-to-br from-amber-500 to-orange-600'
+              : ev.estPasse
+                ? 'bg-slate-400 dark:bg-slate-700'
+                : 'bg-gradient-to-br from-indigo-600 to-violet-600'
+          }`}
+        >
+          <span className="text-[10px] font-bold tracking-wider opacity-90">{badge.month}</span>
+          <span className="text-xl font-extrabold leading-none">{badge.day}</span>
+        </div>
+        <div className="min-w-0 space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="text-base font-bold tracking-tight">{ev.titre}</h3>
+            {ev.rappelVeille && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-semibold text-amber-900 dark:bg-amber-950/70 dark:text-amber-300">
+                <Bell className="h-3 w-3" />
+                Échéance imminente
+              </span>
+            )}
+            {ev.estPasse && (
+              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+                Passée
+              </span>
+            )}
+          </div>
+          <p className="flex items-center gap-1.5 text-xs font-semibold capitalize text-indigo-600 dark:text-indigo-400">
+            <Clock className="h-3.5 w-3.5 shrink-0" />
+            {formatFullDate(ev.date)}
+          </p>
+          {ev.description && (
+            <p className="whitespace-pre-wrap pt-1 text-sm text-slate-600 dark:text-slate-300">{ev.description}</p>
+          )}
+          {ev.createur && (
+            <p className="text-[11px] text-slate-400 dark:text-slate-500">Ajouté par {ev.createur.nom}</p>
+          )}
+        </div>
+      </div>
+
+      {canManage && (
+        <button
+          type="button"
+          onClick={() => handleDelete(ev)}
+          title="Supprimer cette échéance"
+          aria-label={`Supprimer ${ev.titre}`}
+          className="self-end rounded-xl p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600 sm:self-start dark:hover:bg-rose-950/50 dark:hover:text-rose-400"
+        >
+          <Trash2 className="h-4 w-4" />
+        </button>
+      )}
+    </article>
+  );
+}
+
 export default function AgendaPage() {
   const { user } = useAuth();
   const canManage = user.role === 'DELEGUE' || user.role === 'ADMIN';
@@ -188,70 +265,18 @@ export default function AgendaPage() {
     }
   }
 
-  function renderEventCard(ev) {
-    return (
-      <article
-        key={ev.id}
-        className={`flex flex-col gap-2 rounded-2xl border bg-white p-4 shadow-sm sm:flex-row sm:items-start sm:justify-between dark:bg-slate-900 ${
-          ev.rappelVeille
-            ? 'border-amber-300 ring-1 ring-amber-400/20 dark:border-amber-700'
-            : ev.estPasse
-              ? 'border-slate-200 opacity-65 dark:border-slate-800'
-              : 'border-slate-200 dark:border-slate-800'
-        }`}
-      >
-        <div className="min-w-0 space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-base font-bold">{ev.titre}</h3>
-            {ev.rappelVeille && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-semibold text-amber-900 dark:bg-amber-950/70 dark:text-amber-300">
-                <Bell className="h-3 w-3" />
-                Échéance imminente
-              </span>
-            )}
-            {ev.estPasse && (
-              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400">
-                Passée
-              </span>
-            )}
-          </div>
-          <p className="flex items-center gap-1.5 text-xs font-medium capitalize text-indigo-700 dark:text-indigo-400">
-            <Clock className="h-3.5 w-3.5 shrink-0" />
-            {formatFullDate(ev.date)}
-          </p>
-          {ev.description && (
-            <p className="whitespace-pre-wrap pt-1 text-sm text-slate-600 dark:text-slate-300">{ev.description}</p>
-          )}
-          {ev.createur && (
-            <p className="text-[11px] text-slate-400 dark:text-slate-500">Ajouté par {ev.createur.nom}</p>
-          )}
-        </div>
-
-        {canManage && (
-          <button
-            type="button"
-            onClick={() => handleDelete(ev)}
-            title="Supprimer cette échéance"
-            aria-label={`Supprimer ${ev.titre}`}
-            className="self-end rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 sm:self-start dark:hover:bg-rose-950/50 dark:hover:text-rose-400"
-          >
-            <Trash2 className="h-4 w-4" />
-          </button>
-        )}
-      </article>
-    );
-  }
-
   return (
-    <div className="mx-auto max-w-6xl space-y-6 px-4 py-6">
+    <div className="animate-fade-up mx-auto max-w-6xl space-y-6 px-4 py-6 sm:py-8">
       {/* En-tête + bascule vue liste / vue mois */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="flex items-center gap-2 text-2xl font-bold">
-            <CalendarIcon className="h-6 w-6 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
+          <h1 className="flex items-center gap-2.5 text-2xl font-extrabold tracking-tight sm:text-3xl">
+            <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-md shadow-indigo-600/20">
+              <CalendarIcon className="h-5 w-5" aria-hidden="true" />
+            </span>
             Agenda de la classe
           </h1>
-          <p className="mt-0.5 text-sm text-slate-600 dark:text-slate-400">
+          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
             Rendus, soutenances et examens de la promotion.
           </p>
         </div>
@@ -397,11 +422,11 @@ export default function AgendaPage() {
               Prochaines échéances ({aVenir.length})
             </h2>
             {aVenir.length === 0 ? (
-              <p className="rounded-2xl border border-slate-200 bg-white p-6 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900">
+              <p className="surface-card p-6 text-center text-sm text-slate-500">
                 Aucune échéance à venir.
               </p>
             ) : (
-              aVenir.map(renderEventCard)
+              aVenir.map((ev) => renderEventCard(ev, canManage, handleDelete))
             )}
           </section>
 
@@ -410,7 +435,7 @@ export default function AgendaPage() {
               <h2 className="text-sm font-bold uppercase tracking-wide text-slate-400 dark:text-slate-500">
                 Échéances passées ({passes.length})
               </h2>
-              {passes.map(renderEventCard)}
+              {passes.map((ev) => renderEventCard(ev, canManage, handleDelete))}
             </section>
           )}
         </div>

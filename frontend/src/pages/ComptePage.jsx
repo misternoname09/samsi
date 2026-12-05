@@ -4,6 +4,7 @@ import { AlertCircle, CheckCircle2, Shield, Trash2, User } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth.js';
 import { api } from '../lib/api.js';
 import { getRoleMeta } from '../lib/roles.js';
+import Avatar from '../components/Avatar.jsx';
 
 export default function ComptePage() {
   const { user, refreshUser, logout } = useAuth();
@@ -72,19 +73,22 @@ export default function ComptePage() {
   }
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6 px-4 py-8">
-      <div>
-        <h1 className="flex items-center gap-2 text-2xl font-bold">
-          <User className="h-6 w-6 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
-          Mon compte & données personnelles
-        </h1>
-        <p className="mt-0.5 text-sm text-slate-600 dark:text-slate-400">
-          Gérez vos informations et exercez votre droit à la suppression complète de vos données.
-        </p>
+    <div className="animate-fade-up mx-auto max-w-3xl space-y-6 px-4 py-6 sm:py-8">
+      <div className="flex items-center gap-3.5">
+        <Avatar nom={user.nom} size="lg" />
+        <div>
+          <h1 className="flex items-center gap-2 text-2xl font-extrabold tracking-tight">
+            <User className="h-5 w-5 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
+            Mon compte & données personnelles
+          </h1>
+          <p className="mt-0.5 text-sm text-slate-600 dark:text-slate-400">
+            Gérez vos informations et exercez votre droit à la suppression complète de vos données.
+          </p>
+        </div>
       </div>
 
       {/* Résumé des données minimales collectées */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+      <section className="surface-card p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-base font-semibold">Données conservées par SAMSI</h2>
           <Link

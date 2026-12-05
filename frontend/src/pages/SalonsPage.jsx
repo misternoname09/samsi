@@ -30,6 +30,7 @@ import {
   validateFileClient,
 } from '../lib/files.js';
 import MessageText from '../components/MessageText.jsx';
+import Avatar from '../components/Avatar.jsx';
 
 const SALON_ICON = {
   GENERAL: Hash,
@@ -44,31 +45,22 @@ const SALON_TYPE_LABEL = {
 };
 
 function formatMessageTime(iso) {
-  const date = new Date(iso);
-  const now = new Date();
-  const sameDay =
-    date.getDate() === now.getDate() &&
-    date.getMonth() === now.getMonth() &&
-    date.getFullYear() === now.getFullYear();
-
-  if (sameDay) {
-    return date.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
-  }
-  return date.toLocaleString('fr-FR', {
-    day: '2-digit',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  return new Date(iso).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
 }
 
-function getInitials(nom) {
-  if (!nom) return '?';
-  return nom
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? '')
-    .join('');
+function getDayLabel(iso) {
+  const date = new Date(iso);
+  const now = new Date();
+  const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const diffDays = Math.round((startOfDay(now) - startOfDay(date)) / 86_400_000);
+  if (diffDays === 0) return 'Aujourd’hui';
+  if (diffDays === 1) return 'Hier';
+  return date.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+}
+
+function getDayStamp(iso) {
+  const d = new Date(iso);
+  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
 }
 
 export default function SalonsPage() {
@@ -552,8 +544,8 @@ export default function SalonsPage() {
   const typingNames = Object.values(typingUsers);
 
   return (
-    <div className="mx-auto flex h-[calc(100dvh-3.5rem)] max-w-6xl overflow-hidden md:px-4 md:py-4">
-      <div className="flex h-full w-full overflow-hidden border-slate-200 bg-white md:rounded-2xl md:border md:shadow-sm dark:border-slate-800 dark:bg-slate-900">
+    <div className="animate-fade-up mx-auto flex h-[calc(100dvh-4rem)] max-w-6xl overflow-hidden md:px-4 md:py-4">
+      <div className="flex h-full w-full overflow-hidden border-slate-200/80 bg-white/90 backdrop-blur-sm md:rounded-3xl md:border md:shadow-lg md:shadow-slate-900/[0.04] dark:border-slate-800/80 dark:bg-slate-900/90 dark:md:shadow-black/30">
         {/* Barre latérale des salons */}
         <aside
           className={`${
@@ -632,9 +624,9 @@ export default function SalonsPage() {
                       <button
                         type="button"
                         onClick={() => navigate(`/salons/${salon.id}`)}
-                        className={`flex min-w-0 flex-1 items-center gap-2.5 rounded-xl px-3 py-2.5 text-left transition ${
+                        className={`flex min-w-0 flex-1 items-center gap-2.5 rounded-2xl px-3 py-2.5 text-left transition ${
                           active
-                            ? 'bg-indigo-600 text-white shadow-xs'
+                            ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-md shadow-indigo-600/25'
                             : 'text-slate-700 hover:bg-slate-200/70 dark:text-slate-200 dark:hover:bg-slate-800/80'
                         }`}
                       >
@@ -746,32 +738,33 @@ export default function SalonsPage() {
                     Aucun message dans ce salon pour le moment. Lancez la discussion !
                   </p>
                 ) : (
-                  messages.map((msg) => {
+                  messages.map((msg, idx) => {
                     const isMine = msg.estMoi || (msg.auteurId && msg.auteurId === user.id);
                     const canDelete = isMine || isAdmin;
                     const roleMeta = msg.auteur?.role ? getRoleMeta(msg.auteur.role) : null;
+                    const showDayDivider =
+                      idx === 0 || getDayStamp(messages[idx - 1].createdAt) !== getDayStamp(msg.createdAt);
 
                     return (
-                      <article
-                        key={msg.id}
-                        className={`group flex gap-3 rounded-xl px-2.5 py-2 transition hover:bg-slate-50 dark:hover:bg-slate-800/50 ${
-                          msg.anonyme
-                            ? 'border border-dashed border-slate-200 bg-slate-50/50 dark:border-slate-800 dark:bg-slate-950/30'
-                            : ''
-                        }`}
-                      >
-                        {/* Avatar */}
-                        <div
-                          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
+                      <div key={msg.id}>
+                        {showDayDivider && (
+                          <div className="my-3 flex items-center gap-3">
+                            <div className="h-px flex-1 bg-slate-200/80 dark:bg-slate-800" />
+                            <span className="rounded-full border border-slate-200/80 bg-slate-50 px-3 py-0.5 text-[11px] font-semibold capitalize text-slate-500 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-400">
+                              {getDayLabel(msg.createdAt)}
+                            </span>
+                            <div className="h-px flex-1 bg-slate-200/80 dark:bg-slate-800" />
+                          </div>
+                        )}
+                        <article
+                          className={`group flex gap-3 rounded-2xl px-3 py-2.5 transition hover:bg-slate-50/90 dark:hover:bg-slate-800/50 ${
                             msg.anonyme
-                              ? 'bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
-                              : isMine
-                                ? 'bg-indigo-600 text-white'
-                                : 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200'
+                              ? 'border border-dashed border-slate-200/90 bg-slate-50/60 dark:border-slate-800 dark:bg-slate-950/35'
+                              : ''
                           }`}
                         >
-                          {msg.anonyme && !isAdmin ? <EyeOff className="h-4 w-4" /> : getInitials(msg.auteur?.nom)}
-                        </div>
+                          {/* Avatar */}
+                          <Avatar nom={msg.auteur?.nom} anonyme={msg.anonyme && !isAdmin} size="md" />
 
                         {/* Contenu */}
                         <div className="min-w-0 flex-1">
@@ -880,7 +873,8 @@ export default function SalonsPage() {
                             </button>
                           )}
                         </div>
-                      </article>
+                        </article>
+                      </div>
                     );
                   })
                 )}
@@ -889,8 +883,15 @@ export default function SalonsPage() {
 
               {/* Indicateur de frappe */}
               {typingNames.length > 0 && (
-                <div className="px-5 pb-1 text-xs italic text-slate-500 dark:text-slate-400">
-                  {typingNames.join(', ')} {typingNames.length > 1 ? 'sont' : 'est'} en train d’écrire…
+                <div className="flex items-center gap-2 px-5 pb-1.5 text-xs font-medium text-indigo-600 dark:text-indigo-400">
+                  <span className="inline-flex items-center gap-1">
+                    <span className="typing-dot" />
+                    <span className="typing-dot" />
+                    <span className="typing-dot" />
+                  </span>
+                  <span>
+                    {typingNames.join(', ')} {typingNames.length > 1 ? 'sont' : 'est'} en train d’écrire…
+                  </span>
                 </div>
               )}
 

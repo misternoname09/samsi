@@ -235,24 +235,29 @@ export default function AnnoncesPage() {
   }
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6 px-4 py-6">
+    <div className="animate-fade-up mx-auto max-w-4xl space-y-6 px-4 py-6 sm:py-8">
       <div>
-        <h1 className="text-2xl font-bold">Annonces & Publications</h1>
-        <p className="mt-0.5 text-sm text-slate-600 dark:text-slate-400">
+        <h1 className="flex items-center gap-2.5 text-2xl font-extrabold tracking-tight sm:text-3xl">
+          <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-md shadow-indigo-600/20">
+            <Megaphone className="h-5 w-5" aria-hidden="true" />
+          </span>
+          Annonces & Publications
+        </h1>
+        <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-400">
           Les annonces officielles sont publiées par les délégués et l’administrateur ; les publications sont ouvertes
           à toute la classe (mode normal ou anonyme).
         </p>
       </div>
 
       {/* Onglets */}
-      <div className="flex gap-2 border-b border-slate-200 pb-2 dark:border-slate-800">
+      <div className="inline-flex flex-wrap gap-1.5 rounded-2xl border border-slate-200/80 bg-slate-100/80 p-1.5 dark:border-slate-800 dark:bg-slate-900/80">
         <button
           type="button"
           onClick={() => setTab('annonces')}
           className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition ${
             tab === 'annonces'
-              ? 'bg-indigo-600 text-white'
-              : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+              ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-sm shadow-indigo-600/25'
+              : 'text-slate-600 hover:bg-white/70 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
           }`}
         >
           <Megaphone className="h-4 w-4" aria-hidden="true" />
@@ -263,8 +268,8 @@ export default function AnnoncesPage() {
           onClick={() => setTab('publications')}
           className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition ${
             tab === 'publications'
-              ? 'bg-indigo-600 text-white'
-              : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+              ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-sm shadow-indigo-600/25'
+              : 'text-slate-600 hover:bg-white/70 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
           }`}
         >
           <MessageSquarePlus className="h-4 w-4" aria-hidden="true" />

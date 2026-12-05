@@ -17,34 +17,26 @@ import { useAuth } from '../hooks/useAuth.js';
 import { api } from '../lib/api.js';
 import { socket } from '../lib/socket.js';
 import { getRoleMeta } from '../lib/roles.js';
+import Avatar from '../components/Avatar.jsx';
 
 function formatTime(iso) {
   if (!iso) return '';
-  const date = new Date(iso);
-  const now = new Date();
-  const sameDay =
-    date.getDate() === now.getDate() &&
-    date.getMonth() === now.getMonth() &&
-    date.getFullYear() === now.getFullYear();
-
-  if (sameDay) {
-    return date.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
-  }
-  return date.toLocaleString('fr-FR', {
-    day: '2-digit',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  return new Date(iso).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
 }
 
-function getInitials(nom) {
-  if (!nom) return '?';
-  return nom
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((p) => p[0]?.toUpperCase() ?? '')
-    .join('');
+function getDayLabel(iso) {
+  const date = new Date(iso);
+  const now = new Date();
+  const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const diffDays = Math.round((startOfDay(now) - startOfDay(date)) / 86_400_000);
+  if (diffDays === 0) return 'Aujourd’hui';
+  if (diffDays === 1) return 'Hier';
+  return date.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+}
+
+function getDayStamp(iso) {
+  const d = new Date(iso);
+  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
 }
 
 export default function MessagesPage() {
@@ -401,8 +393,8 @@ export default function MessagesPage() {
   }
 
   return (
-    <div className="mx-auto flex h-[calc(100dvh-3.5rem)] max-w-6xl overflow-hidden md:px-4 md:py-4">
-      <div className="flex h-full w-full overflow-hidden border-slate-200 bg-white md:rounded-2xl md:border md:shadow-sm dark:border-slate-800 dark:bg-slate-900">
+    <div className="animate-fade-up mx-auto flex h-[calc(100dvh-4rem)] max-w-6xl overflow-hidden md:px-4 md:py-4">
+      <div className="flex h-full w-full overflow-hidden border-slate-200/80 bg-white/90 backdrop-blur-sm md:rounded-3xl md:border md:shadow-lg md:shadow-slate-900/[0.04] dark:border-slate-800/80 dark:bg-slate-900/90 dark:md:shadow-black/30">
         {/* Barre latérale des conversations */}
         <aside
           className={`${
@@ -439,21 +431,13 @@ export default function MessagesPage() {
                       <button
                         type="button"
                         onClick={() => navigate(`/messages/${peer.id}`)}
-                        className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition ${
+                        className={`flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left transition ${
                           active
-                            ? 'bg-indigo-600 text-white shadow-xs'
+                            ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-md shadow-indigo-600/25'
                             : 'text-slate-700 hover:bg-slate-200/70 dark:text-slate-200 dark:hover:bg-slate-800/80'
                         }`}
                       >
-                        <div
-                          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
-                            active
-                              ? 'bg-white/20 text-white'
-                              : 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200'
-                          }`}
-                        >
-                          {getInitials(peer.nom)}
-                        </div>
+                        <Avatar nom={peer.nom} size="md" />
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center justify-between gap-2">
                             <p className={`truncate text-sm ${nonLus > 0 && !active ? 'font-bold' : 'font-medium'}`}>
@@ -524,9 +508,7 @@ export default function MessagesPage() {
                 </button>
                 {activePeer && (
                   <>
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-xs font-bold text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200">
-                      {getInitials(activePeer.nom)}
-                    </div>
+                    <Avatar nom={activePeer.nom} size="md" />
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
                         <h2 className="truncate text-base font-bold">{activePeer.nom}</h2>
@@ -536,8 +518,19 @@ export default function MessagesPage() {
                           {getRoleMeta(activePeer.role).label}
                         </span>
                       </div>
-                      <p className="text-xs text-slate-500 dark:text-slate-400">
-                        {peerTyping ? 'En train d’écrire…' : 'Conversation privée'}
+                      <p className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+                        {peerTyping ? (
+                          <span className="inline-flex items-center gap-1.5 font-medium text-indigo-600 dark:text-indigo-400">
+                            <span className="inline-flex gap-0.5">
+                              <span className="typing-dot" />
+                              <span className="typing-dot" />
+                              <span className="typing-dot" />
+                            </span>
+                            En train d’écrire…
+                          </span>
+                        ) : (
+                          'Conversation privée'
+                        )}
                       </p>
                     </div>
                   </>
@@ -577,12 +570,24 @@ export default function MessagesPage() {
                     Aucun message avec {activePeer?.nom} pour le moment. Dites bonjour !
                   </p>
                 ) : (
-                  messages.map((msg) => {
+                  messages.map((msg, idx) => {
                     const isMine = msg.auteurId === user.id || msg.estMoi;
                     const canDelete = isMine || user.role === 'ADMIN';
+                    const showDayDivider =
+                      idx === 0 || getDayStamp(messages[idx - 1].createdAt) !== getDayStamp(msg.createdAt);
 
                     return (
-                      <div key={msg.id} className={`group flex items-end gap-1.5 ${isMine ? 'justify-end' : 'justify-start'}`}>
+                      <div key={msg.id}>
+                        {showDayDivider && (
+                          <div className="my-3 flex items-center gap-3">
+                            <div className="h-px flex-1 bg-slate-200/80 dark:bg-slate-800" />
+                            <span className="rounded-full border border-slate-200/80 bg-slate-50 px-3 py-0.5 text-[11px] font-semibold capitalize text-slate-500 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-400">
+                              {getDayLabel(msg.createdAt)}
+                            </span>
+                            <div className="h-px flex-1 bg-slate-200/80 dark:bg-slate-800" />
+                          </div>
+                        )}
+                        <div className={`group flex items-end gap-1.5 ${isMine ? 'justify-end' : 'justify-start'}`}>
                         {isMine && (
                           <div className="flex shrink-0 items-center gap-0.5 opacity-100 sm:opacity-0 sm:group-hover:opacity-100">
                             <button
@@ -612,10 +617,10 @@ export default function MessagesPage() {
                         )}
 
                         <div
-                          className={`max-w-[82%] rounded-2xl px-3.5 py-2.5 sm:max-w-[70%] ${
+                          className={`max-w-[82%] rounded-2xl px-4 py-2.5 shadow-2xs sm:max-w-[70%] ${
                             isMine
-                              ? 'rounded-br-sm bg-indigo-600 text-white'
-                              : 'rounded-bl-sm bg-slate-100 text-slate-900 dark:bg-slate-800 dark:text-slate-100'
+                              ? 'rounded-br-sm bg-gradient-to-br from-indigo-600 to-violet-600 text-white shadow-indigo-600/20'
+                              : 'rounded-bl-sm border border-slate-200/80 bg-slate-50 text-slate-900 dark:border-slate-800 dark:bg-slate-800/90 dark:text-slate-100'
                           }`}
                         >
                           {msg.parent && (
@@ -675,6 +680,7 @@ export default function MessagesPage() {
                             )}
                           </div>
                         )}
+                        </div>
                       </div>
                     );
                   })

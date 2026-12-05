@@ -6,22 +6,22 @@ export default function PrivacyPage() {
   const { user } = useAuth();
 
   return (
-    <div className="mx-auto max-w-3xl px-4 py-8">
+    <div className="animate-fade-up mx-auto max-w-3xl px-4 py-6 sm:py-8">
       <Link
         to={user ? '/' : '/connexion'}
-        className="mb-4 inline-flex items-center gap-1.5 text-sm font-medium text-indigo-600 hover:underline dark:text-indigo-400"
+        className="mb-4 inline-flex items-center gap-1.5 text-sm font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
       >
         <ArrowLeft className="h-4 w-4" aria-hidden="true" />
         Retour
       </Link>
 
-      <article className="space-y-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8 dark:border-slate-800 dark:bg-slate-900">
-        <div className="flex items-center gap-3">
-          <div className="rounded-xl bg-indigo-100 p-2.5 text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300">
+      <article className="surface-card space-y-6 p-6 sm:p-8">
+        <div className="flex items-center gap-3.5">
+          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-md shadow-indigo-600/20">
             <Shield className="h-6 w-6" aria-hidden="true" />
           </div>
           <div>
-            <h1 className="text-2xl font-bold">Politique de confidentialité</h1>
+            <h1 className="text-2xl font-extrabold tracking-tight">Politique de confidentialité</h1>
             <p className="text-sm text-slate-500 dark:text-slate-400">SAMSI — Plateforme de classe Master IA</p>
           </div>
         </div>

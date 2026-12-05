@@ -1,6 +1,7 @@
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext.jsx';
 import Header from './components/Header.jsx';
+import MobileNav from './components/MobileNav.jsx';
 import { AdminRoute, ProtectedRoute, PublicOnlyRoute } from './components/RouteGuards.jsx';
 import LoginPage from './pages/LoginPage.jsx';
 import RegisterPage from './pages/RegisterPage.jsx';
@@ -16,13 +17,15 @@ import PrivacyPage from './pages/PrivacyPage.jsx';
 
 function AppLayout() {
   const { pathname } = useLocation();
-  // Les vues chat plein écran (Salons et Messages) n'affichent pas de pied de page pour maximiser la hauteur
-  const hideFooter = pathname.startsWith('/salons') || pathname.startsWith('/messages');
+  const isChatView = pathname.startsWith('/salons') || pathname.startsWith('/messages');
+  const isAuthPage = pathname === '/connexion' || pathname === '/inscription';
+  const hideFooter = isChatView || isAuthPage;
+  const inActiveChat = /^\/(salons|messages)\/[^/]+/.test(pathname);
 
   return (
     <div className="flex min-h-dvh flex-col">
       <Header />
-      <main className="flex-1">
+      <main className={`flex-1 ${!inActiveChat && !isAuthPage ? 'pb-16 lg:pb-0' : ''}`}>
         <Routes>
           <Route
             path="/connexion"
@@ -133,14 +136,17 @@ function AppLayout() {
         </Routes>
       </main>
       {!hideFooter && (
-        <footer className="border-t border-slate-200 py-4 text-center text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
-          <span>SAMSI · Master IA</span>
+        <footer className="border-t border-slate-200/70 py-5 pb-20 text-center text-xs text-slate-500 lg:pb-5 dark:border-slate-800/70 dark:text-slate-400">
+          <span className="font-semibold text-slate-700 dark:text-slate-300">SAMSI</span>
+          <span className="mx-1.5">·</span>
+          <span>Master Intelligence Artificielle</span>
           <span className="mx-2">·</span>
           <Link to="/confidentialite" className="hover:text-indigo-600 hover:underline dark:hover:text-indigo-400">
             Confidentialité & données personnelles
           </Link>
         </footer>
       )}
+      <MobileNav />
     </div>
   );
 }

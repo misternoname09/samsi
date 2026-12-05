@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth.js';
 import { api } from '../lib/api.js';
+import Avatar from '../components/Avatar.jsx';
 import CreateUserForm from '../components/CreateUserForm.jsx';
 
 function formatDate(iso) {
@@ -182,14 +183,16 @@ export default function AdminPage() {
   const anon = supervision?.contenusAnonymes;
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 px-4 py-6">
+    <div className="animate-fade-up mx-auto max-w-6xl space-y-6 px-4 py-6 sm:py-8">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="flex items-center gap-2 text-2xl font-bold">
-            <ShieldAlert className="h-6 w-6 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+          <h1 className="flex items-center gap-2.5 text-2xl font-extrabold tracking-tight sm:text-3xl">
+            <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-500 to-orange-600 text-white shadow-md shadow-amber-600/20">
+              <ShieldAlert className="h-5 w-5" aria-hidden="true" />
+            </span>
             Administration & Supervision
           </h1>
-          <p className="mt-0.5 text-sm text-slate-600 dark:text-slate-400">
+          <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-400">
             Gestion des comptes, visibilité complète sur les contenus anonymes et modération de la classe.
           </p>
         </div>
@@ -197,7 +200,7 @@ export default function AdminPage() {
 
       {/* Statistiques rapides */}
       {stats && (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-5">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
           {[
             { label: 'Membres', value: stats.membres },
             { label: 'Messages salons', value: stats.messagesSalon },
@@ -207,21 +210,21 @@ export default function AdminPage() {
           ].map((s) => (
             <div
               key={s.label}
-              className={`rounded-2xl border bg-white p-4 shadow-sm dark:bg-slate-900 ${
-                s.highlight
-                  ? 'border-amber-300 dark:border-amber-800'
-                  : 'border-slate-200 dark:border-slate-800'
+              className={`surface-card p-4 ${
+                s.highlight ? '!border-amber-300 dark:!border-amber-700' : ''
               }`}
             >
-              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">{s.label}</p>
-              <p className="mt-1 text-2xl font-bold">{s.value}</p>
+              <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">{s.label}</p>
+              <p className={`mt-1 text-3xl font-extrabold tracking-tight ${s.highlight ? 'text-amber-600 dark:text-amber-400' : ''}`}>
+                {s.value}
+              </p>
             </div>
           ))}
         </div>
       )}
 
       {/* Onglets */}
-      <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-2 dark:border-slate-800">
+      <div className="inline-flex flex-wrap gap-1.5 rounded-2xl border border-slate-200/80 bg-slate-100/80 p-1.5 dark:border-slate-800 dark:bg-slate-900/80">
         {[
           { id: 'comptes', label: `Comptes (${users.length})`, Icon: Users },
           { id: 'anonymes', label: `Contenus anonymes (${stats?.contenusAnonymes ?? 0})`, Icon: Eye },
@@ -238,8 +241,8 @@ export default function AdminPage() {
             }}
             className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition sm:text-sm ${
               tab === id
-                ? 'bg-indigo-600 text-white'
-                : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+                ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-sm shadow-indigo-600/25'
+                : 'text-slate-600 hover:bg-white/70 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
             }`}
           >
             <Icon className="h-4 w-4" aria-hidden="true" />
@@ -302,16 +305,19 @@ export default function AdminPage() {
                   key={u.id}
                   className="flex flex-col gap-3 py-3.5 sm:flex-row sm:items-center sm:justify-between"
                 >
-                  <div className="min-w-0">
-                    <p className="font-semibold">
-                      {u.nom} {isMe && <span className="text-xs font-normal text-slate-500">(vous)</span>}
-                    </p>
-                    <p className="truncate text-xs text-slate-500 dark:text-slate-400">{u.email}</p>
-                    {u.stats && (
-                      <p className="mt-0.5 text-[11px] text-slate-400">
-                        {u.stats.messagesEnvoyes} msg · {u.stats.fichiers} fichiers · {u.stats.publications} publications
+                  <div className="flex min-w-0 items-center gap-3">
+                    <Avatar nom={u.nom} size="md" />
+                    <div className="min-w-0">
+                      <p className="font-semibold">
+                        {u.nom} {isMe && <span className="text-xs font-normal text-slate-500">(vous)</span>}
                       </p>
-                    )}
+                      <p className="truncate text-xs text-slate-500 dark:text-slate-400">{u.email}</p>
+                      {u.stats && (
+                        <p className="mt-0.5 text-[11px] text-slate-400">
+                          {u.stats.messagesEnvoyes} msg · {u.stats.fichiers} fichiers · {u.stats.publications} publications
+                        </p>
+                      )}
+                    </div>
                   </div>
 
                   <div className="flex shrink-0 items-center gap-2">
