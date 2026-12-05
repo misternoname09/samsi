@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
-import { AlertCircle, Check, CheckCircle2, Copy, Eye, EyeOff, Sparkles, UserPlus } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Eye, EyeOff, UserPlus } from 'lucide-react';
 import { api } from '../lib/api.js';
-import { buildEmailSuggestions, generateSuggestedPassword } from '../lib/accountSuggestions.js';
+import { buildEmailSuggestions } from '../lib/accountSuggestions.js';
 
 export default function CreateUserForm({ onCreated, onCancel }) {
   const [nom, setNom] = useState('');
@@ -9,8 +9,7 @@ export default function CreateUserForm({ onCreated, onCancel }) {
   const [emailEditedManually, setEmailEditedManually] = useState(false);
   const [motDePasse, setMotDePasse] = useState('');
   const [role, setRole] = useState('ETUDIANT');
-  const [showPwd, setShowPwd] = useState(true);
-  const [copiedPwd, setCopiedPwd] = useState(false);
+  const [showPwd, setShowPwd] = useState(false);
   const [error, setError] = useState('');
   const [fieldErrors, setFieldErrors] = useState({});
   const [success, setSuccess] = useState('');
@@ -26,23 +25,6 @@ export default function CreateUserForm({ onCreated, onCancel }) {
     }
   }
 
-  function handleSuggestPassword() {
-    setMotDePasse(generateSuggestedPassword());
-    setShowPwd(true);
-    setCopiedPwd(false);
-  }
-
-  async function handleCopyPassword() {
-    if (!motDePasse) return;
-    try {
-      await navigator.clipboard.writeText(motDePasse);
-      setCopiedPwd(true);
-      setTimeout(() => setCopiedPwd(false), 2000);
-    } catch {
-      /* presse-papiers indisponible */
-    }
-  }
-
   async function handleSubmit(e) {
     e.preventDefault();
     setError('');
@@ -55,7 +37,7 @@ export default function CreateUserForm({ onCreated, onCancel }) {
         method: 'POST',
         body: { nom, email, motDePasse, role },
       });
-      setSuccess(`Compte créé : ${data.user.nom} (${data.user.email}) — mot de passe : ${motDePasse}`);
+      setSuccess(`Compte créé pour ${data.user.nom} (${data.user.email}).`);
       setNom('');
       setEmail('');
       setEmailEditedManually(false);
@@ -172,31 +154,9 @@ export default function CreateUserForm({ onCreated, onCancel }) {
         </div>
 
         <div>
-          <div className="mb-1 flex items-center justify-between gap-2">
-            <label htmlFor="admin-user-pwd" className="block text-xs font-semibold">
-              Mot de passe
-            </label>
-            <div className="flex items-center gap-2">
-              {motDePasse && (
-                <button
-                  type="button"
-                  onClick={handleCopyPassword}
-                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 hover:text-indigo-600 dark:text-slate-400"
-                >
-                  {copiedPwd ? <Check className="h-3 w-3 text-emerald-600" /> : <Copy className="h-3 w-3" />}
-                  {copiedPwd ? 'Copié' : 'Copier'}
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={handleSuggestPassword}
-                className="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
-              >
-                <Sparkles className="h-3 w-3" aria-hidden="true" />
-                Proposer
-              </button>
-            </div>
-          </div>
+          <label htmlFor="admin-user-pwd" className="mb-1 block text-xs font-semibold">
+            Mot de passe
+          </label>
           <div className="relative">
             <input
               id="admin-user-pwd"

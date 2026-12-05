@@ -2,20 +2,17 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
-  Check,
-  Copy,
   Eye,
   EyeOff,
   KeyRound,
   Lock,
   Mail,
-  Sparkles,
   User,
   UserPlus,
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth.js';
 import AuthShowcase from '../components/AuthShowcase.jsx';
-import { buildEmailSuggestions, generateSuggestedPassword } from '../lib/accountSuggestions.js';
+import { buildEmailSuggestions } from '../lib/accountSuggestions.js';
 
 export default function RegisterPage() {
   const { register } = useAuth();
@@ -29,7 +26,6 @@ export default function RegisterPage() {
   const [confirmation, setConfirmation] = useState('');
   const [codeInvitation, setCodeInvitation] = useState(() => searchParams.get('code') ?? '');
   const [showPwd, setShowPwd] = useState(false);
-  const [copiedPwd, setCopiedPwd] = useState(false);
   const [error, setError] = useState('');
   const [fieldErrors, setFieldErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
@@ -47,26 +43,6 @@ export default function RegisterPage() {
   function applySuggestion(suggestedEmail) {
     setEmail(suggestedEmail);
     setEmailEditedManually(false);
-  }
-
-  function handleSuggestPassword() {
-    const pwd = generateSuggestedPassword();
-    setMotDePasse(pwd);
-    setConfirmation(pwd);
-    setShowPwd(true);
-    setCopiedPwd(false);
-    setFieldErrors((prev) => ({ ...prev, motDePasse: undefined, confirmation: undefined }));
-  }
-
-  async function handleCopyPassword() {
-    if (!motDePasse) return;
-    try {
-      await navigator.clipboard.writeText(motDePasse);
-      setCopiedPwd(true);
-      setTimeout(() => setCopiedPwd(false), 2000);
-    } catch {
-      /* presse-papiers indisponible */
-    }
   }
 
   async function handleSubmit(e) {
@@ -225,7 +201,7 @@ export default function RegisterPage() {
                   </div>
                   {!motDePasse && (
                     <p className="mt-1.5 text-[11px] text-indigo-700/90 dark:text-indigo-300/90">
-                      Choisissez ou générez maintenant votre mot de passe ci-dessous.
+                      Choisissez maintenant votre propre mot de passe ci-dessous.
                     </p>
                   )}
                 </div>
@@ -237,34 +213,12 @@ export default function RegisterPage() {
             </div>
 
             <div>
-              <div className="mb-1 flex items-center justify-between gap-2">
-                <label
-                  htmlFor="reg-password"
-                  className="block text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-400"
-                >
-                  Mot de passe
-                </label>
-                <div className="flex items-center gap-2">
-                  {motDePasse && (
-                    <button
-                      type="button"
-                      onClick={handleCopyPassword}
-                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 hover:text-indigo-600 dark:text-slate-400 dark:hover:text-indigo-400"
-                    >
-                      {copiedPwd ? <Check className="h-3 w-3 text-emerald-600" /> : <Copy className="h-3 w-3" />}
-                      {copiedPwd ? 'Copié' : 'Copier'}
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={handleSuggestPassword}
-                    className="inline-flex items-center gap-1 rounded-lg bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 transition hover:bg-indigo-100 dark:bg-indigo-950/70 dark:text-indigo-300 dark:hover:bg-indigo-900/70"
-                  >
-                    <Sparkles className="h-3 w-3" aria-hidden="true" />
-                    Proposer un mot de passe
-                  </button>
-                </div>
-              </div>
+              <label
+                htmlFor="reg-password"
+                className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-400"
+              >
+                Mot de passe
+              </label>
               <div className="relative">
                 <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                 <input

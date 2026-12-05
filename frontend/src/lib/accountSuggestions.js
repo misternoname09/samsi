@@ -30,23 +30,3 @@ export function buildEmailSuggestions(fullName) {
   }
   return suggestions;
 }
-
-/**
- * Génère un mot de passe sûr, lisible et conforme aux règles SAMSI
- * (au moins 8 caractères, lettres + chiffres).
- */
-export function generateSuggestedPassword() {
-  const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
-  const digits = '23456789';
-  const bytes = new Uint8Array(10);
-  crypto.getRandomValues(bytes);
-
-  let suffix = '';
-  for (let i = 0; i < 4; i += 1) {
-    suffix += digits[bytes[i] % digits.length];
-  }
-  for (let i = 4; i < 6; i += 1) {
-    suffix += letters[bytes[i] % letters.length];
-  }
-  return `Samsi-${suffix}`;
-}
