@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Check, Copy, Radio, ShieldCheck, Users } from 'lucide-react';
+import { Check, Copy, Radio, ShieldCheck, UserPlus, Users } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth.js';
 import { api } from '../lib/api.js';
 import { socket } from '../lib/socket.js';
 import { getRoleMeta } from '../lib/roles.js';
+import CreateUserForm from '../components/CreateUserForm.jsx';
 
 export default function DashboardPage() {
   const { user } = useAuth();
@@ -13,6 +14,7 @@ export default function DashboardPage() {
   const [classeInfo, setClasseInfo] = useState(null);
   const [rtConnected, setRtConnected] = useState(() => socket.connected);
   const [copied, setCopied] = useState(false);
+  const [showCreateUser, setShowCreateUser] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -115,17 +117,38 @@ export default function DashboardPage() {
         </section>
 
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm lg:col-span-2 dark:border-slate-800 dark:bg-slate-900">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="flex items-center gap-2 text-base font-semibold">
               <Users className="h-5 w-5 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
               Membres de la classe ({membres.length})
             </h2>
-            {classeInfo?.compteurs && (
-              <span className="text-xs text-slate-500 dark:text-slate-400">
-                {classeInfo.compteurs.salons} salons · {classeInfo.compteurs.evenements} échéances
-              </span>
-            )}
+            <div className="flex items-center gap-3">
+              {classeInfo?.compteurs && (
+                <span className="text-xs text-slate-500 dark:text-slate-400">
+                  {classeInfo.compteurs.salons} salons · {classeInfo.compteurs.evenements} échéances
+                </span>
+              )}
+              {user.role === 'ADMIN' && (
+                <button
+                  type="button"
+                  onClick={() => setShowCreateUser((v) => !v)}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
+                >
+                  <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                  Créer un compte
+                </button>
+              )}
+            </div>
           </div>
+
+          {user.role === 'ADMIN' && showCreateUser && (
+            <CreateUserForm
+              onCancel={() => setShowCreateUser(false)}
+              onCreated={(created) => {
+                setMembres((prev) => [...prev, created]);
+              }}
+            />
+          )}
 
           <ul className="mt-3 divide-y divide-slate-200 dark:divide-slate-800">
             {membres.map((m) => {

@@ -222,4 +222,67 @@ describe('Authentification et rôles', () => {
     }
     expect(lastStatus).toBe(429);
   });
+
+  it("permet à l'administrateur de créer un compte utilisateur avec un rôle choisi, et interdit cette action aux autres", async () => {
+    const loginAdmin = await request(app).post('/api/auth/login').send({
+      email: 'nadia.benali@samsi.local',
+      motDePasse: DEMO_PASSWORD,
+    });
+    const loginDelegue = await request(app).post('/api/auth/login').send({
+      email: 'lucas.moreau@samsi.local',
+      motDePasse: DEMO_PASSWORD,
+    });
+    const loginEtudiant = await request(app).post('/api/auth/login').send({
+      email: 'ines.haddad@samsi.local',
+      motDePasse: DEMO_PASSWORD,
+    });
+
+    const payload = {
+      nom: 'Sarah Diallo',
+      email: 'sarah.diallo@samsi.local',
+      motDePasse: 'Secret2026',
+      role: ROLES.DELEGUE,
+    };
+
+    // Étudiant et délégué refusés (403)
+    expect(
+      (await request(app).post('/api/admin/users').set('Authorization', `Bearer ${loginEtudiant.body.token}`).send(payload))
+        .status,
+    ).toBe(403);
+    expect(
+      (await request(app).post('/api/admin/users').set('Authorization', `Bearer ${loginDelegue.body.token}`).send(payload))
+        .status,
+    ).toBe(403);
+
+    // Admin autorisé (201)
+    const created = await request(app)
+      .post('/api/admin/users')
+      .set('Authorization', `Bearer ${loginAdmin.body.token}`)
+      .send(payload);
+    expect(created.status).toBe(201);
+    expect(created.body.user).toMatchObject({
+      nom: 'Sarah Diallo',
+      email: 'sarah.diallo@samsi.local',
+      role: ROLES.DELEGUE,
+    });
+    expect(created.body.user.motDePasseHash).toBeUndefined();
+
+    // Le compte créé peut se connecter immédiatement
+    const loginNew = await request(app).post('/api/auth/login').send({
+      email: 'sarah.diallo@samsi.local',
+      motDePasse: 'Secret2026',
+    });
+    expect(loginNew.status).toBe(200);
+    expect(loginNew.body.user.role).toBe(ROLES.DELEGUE);
+
+    // Doublon refusé (409)
+    const dup = await request(app)
+      .post('/api/admin/users')
+      .set('Authorization', `Bearer ${loginAdmin.body.token}`)
+      .send(payload);
+    expect(dup.status).toBe(409);
+
+    // Nettoyage
+    await prisma.user.delete({ where: { id: created.body.user.id } });
+  });
 });
