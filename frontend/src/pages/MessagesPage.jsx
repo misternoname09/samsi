@@ -8,6 +8,7 @@ import {
   ChevronUp,
   CornerUpLeft,
   Download,
+  Flame,
   Mail,
   Paperclip,
   Search,
@@ -21,17 +22,20 @@ import { api } from '../lib/api.js';
 import { socket } from '../lib/socket.js';
 import { getRoleMeta } from '../lib/roles.js';
 import {
+  ACCEPT_FLAMMES,
   ACCEPT_FILES,
   downloadAuthenticatedFile,
   formatFileSize,
   getFileBadge,
   isImageFile,
   validateFileClient,
+  validateFlammeClient,
 } from '../lib/files.js';
 import Avatar from '../components/Avatar.jsx';
 import MessageText from '../components/MessageText.jsx';
 import AuthenticatedImage from '../components/AuthenticatedImage.jsx';
 import ReactionBar from '../components/ReactionBar.jsx';
+import FlammeMedia from '../components/FlammeMedia.jsx';
 
 function formatTime(iso) {
   if (!iso) return '';
@@ -78,6 +82,7 @@ export default function MessagesPage() {
   const [replyTo, setReplyTo] = useState(null);
   const [attachedFile, setAttachedFile] = useState(null);
   const [attachedPreviewUrl, setAttachedPreviewUrl] = useState(null);
+  const [sendAsFlamme, setSendAsFlamme] = useState(false);
   const [sending, setSending] = useState(false);
   const [peerTyping, setPeerTyping] = useState(false);
 
@@ -367,17 +372,20 @@ export default function MessagesPage() {
     }
     setAttachedPreviewUrl(null);
     setAttachedFile(null);
+    setSendAsFlamme(false);
     if (fileInputRef.current) fileInputRef.current.value = '';
   }
 
-  function handleAttachChange(e) {
+  async function handleAttachChange(e) {
     const file = e.target.files?.[0] ?? null;
     setActionError('');
     if (!file) {
       clearAttachment();
       return;
     }
-    const validationErr = validateFileClient(file);
+    const validationErr = sendAsFlamme
+      ? await validateFlammeClient(file)
+      : validateFileClient(file);
     if (validationErr) {
       setActionError(validationErr);
       clearAttachment();
@@ -397,12 +405,26 @@ export default function MessagesPage() {
     setAttachedFile(file);
   }
 
+  function handleToggleFlamme() {
+    if (attachedFile) clearAttachment();
+    setSendAsFlamme((current) => !current);
+  }
+
   async function handleDownloadFile(fichier) {
     setActionError('');
     try {
       await downloadAuthenticatedFile(fichier.id, fichier.nom);
     } catch (err) {
       setActionError(err.message);
+    }
+
+    function handleFlammeViewed(messageId) {
+      setThreadState((prev) => ({
+        ...prev,
+        messages: prev.messages.map((message) =>
+          message.id === messageId ? { ...message, flammeViewed: true } : message,
+        ),
+      }));
     }
   }
 
@@ -422,6 +444,7 @@ export default function MessagesPage() {
         formData.append('fichier', attachedFile);
         if (trimmed) formData.append('texte', trimmed);
         if (replyTo?.id) formData.append('parentId', replyTo.id);
+        if (sendAsFlamme) formData.append('flamme', 'true');
         const data = await api(`/fichiers/mp/${routePeerId}`, {
           method: 'POST',
           body: formData,
@@ -742,7 +765,7 @@ export default function MessagesPage() {
                             {(() => {
                               const hasInlineImage = msg.fichiers?.some((f) => isImageFile(f.type, f.nom));
                               const isDefaultFileLabel =
-                                hasInlineImage &&
+                                (hasInlineImage || msg.flamme) &&
                                 msg.fichiers.length === 1 &&
                                 msg.texte === `Fichier partagé : ${msg.fichiers[0].nom}`;
                               return (
@@ -754,6 +777,16 @@ export default function MessagesPage() {
                                   {msg.fichiers?.length > 0 && (
                                     <div className="mt-2 flex flex-col gap-2">
                                       {msg.fichiers.map((f) => {
+                                        if (msg.flamme) {
+                                          return (
+                                            <FlammeMedia
+                                              key={f.id}
+                                              message={msg}
+                                              fichier={f}
+                                              onViewed={handleFlammeViewed}
+                                            />
+                                          );
+                                        }
                                         if (isImageFile(f.type, f.nom)) {
                                           return <AuthenticatedImage key={f.id} fichier={f} variant="chat" />;
                                         }
@@ -910,7 +943,7 @@ export default function MessagesPage() {
                   <input
                     ref={fileInputRef}
                     type="file"
-                    accept={ACCEPT_FILES}
+                    accept={sendAsFlamme ? ACCEPT_FLAMMES : ACCEPT_FILES}
                     onChange={handleAttachChange}
                     className="hidden"
                   />
@@ -926,6 +959,19 @@ export default function MessagesPage() {
                     }`}
                   >
                     <Paperclip className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleToggleFlamme}
+                    title={sendAsFlamme ? 'Annuler le mode flamme' : 'Envoyer une flamme (vue une fois)'}
+                    aria-label={sendAsFlamme ? 'Annuler le mode flamme' : 'Envoyer une flamme'}
+                    className={`shrink-0 rounded-xl border p-2.5 transition ${
+                      sendAsFlamme
+                        ? 'border-orange-400 bg-orange-100 text-orange-800 dark:border-orange-700 dark:bg-orange-950/70 dark:text-orange-200'
+                        : 'border-slate-300 text-slate-500 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    <Flame className="h-4 w-4" aria-hidden="true" />
                   </button>
 
                   <textarea

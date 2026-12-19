@@ -165,6 +165,83 @@ describe('Partage de fichiers — upload, liste, téléchargement et suppression
       ).status,
     ).toBe(200);
   });
+
+  it('envoie une flamme visible une seule fois par utilisateur dans un salon', async () => {
+    const upload = await request(app)
+      .post(`/api/fichiers/salon/${salonGeneral.id}`)
+      .set('Authorization', `Bearer ${inesToken}`)
+      .field('flamme', 'true')
+      .attach('fichier', VALID_PNG, { filename: 'flamme.png', contentType: 'image/png' });
+
+    expect(upload.status).toBe(201);
+    expect(upload.body.message).toMatchObject({
+      flamme: true,
+      flammeViewed: false,
+    });
+    expect(upload.body.message.flammeExpiresAt).toBeTruthy();
+
+    const firstView = await request(app)
+      .get(`/api/fichiers/${upload.body.fichier.id}/download?inline=1`)
+      .set('Authorization', `Bearer ${thomasToken}`);
+    expect(firstView.status).toBe(200);
+    expect(firstView.headers['cache-control']).toBe('private, no-store');
+
+    const secondView = await request(app)
+      .get(`/api/fichiers/${upload.body.fichier.id}/download?inline=1`)
+      .set('Authorization', `Bearer ${thomasToken}`);
+    expect(secondView.status).toBe(410);
+    expect(secondView.body.error).toMatch(/déjà été ouverte/i);
+
+    const authorView = await request(app)
+      .get(`/api/fichiers/${upload.body.fichier.id}/download?inline=1`)
+      .set('Authorization', `Bearer ${inesToken}`);
+    expect(authorView.status).toBe(200);
+
+    const salonMessages = await request(app)
+      .get(`/api/salons/${salonGeneral.id}/messages`)
+      .set('Authorization', `Bearer ${thomasToken}`);
+    const flameMessage = salonMessages.body.messages.find((m) => m.id === upload.body.message.id);
+    expect(flameMessage.flammeViewed).toBe(true);
+
+    const list = await request(app)
+      .get('/api/fichiers')
+      .set('Authorization', `Bearer ${thomasToken}`);
+    expect(list.body.fichiers.some((f) => f.id === upload.body.fichier.id)).toBe(false);
+
+    await request(app)
+      .delete(`/api/fichiers/${upload.body.fichier.id}`)
+      .set('Authorization', `Bearer ${inesToken}`);
+  });
+
+  it('envoie une flamme privée visible une seule fois par le destinataire', async () => {
+    const upload = await request(app)
+      .post(`/api/fichiers/mp/${thomas.id}`)
+      .set('Authorization', `Bearer ${inesToken}`)
+      .field('flamme', 'true')
+      .attach('fichier', VALID_PNG, { filename: 'privée.png', contentType: 'image/png' });
+
+    expect(upload.status).toBe(201);
+    expect(upload.body.message.flamme).toBe(true);
+
+    expect(
+      (
+        await request(app)
+          .get(`/api/fichiers/${upload.body.fichier.id}/download?inline=1`)
+          .set('Authorization', `Bearer ${thomasToken}`)
+      ).status,
+    ).toBe(200);
+    expect(
+      (
+        await request(app)
+          .get(`/api/fichiers/${upload.body.fichier.id}/download?inline=1`)
+          .set('Authorization', `Bearer ${thomasToken}`)
+      ).status,
+    ).toBe(410);
+
+    await request(app)
+      .delete(`/api/fichiers/${upload.body.fichier.id}`)
+      .set('Authorization', `Bearer ${inesToken}`);
+  });
 });
 
 describe('Partage de fichiers — limites de taille, validation stricte et sécurité', () => {
