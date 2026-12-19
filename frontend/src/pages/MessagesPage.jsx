@@ -417,15 +417,15 @@ export default function MessagesPage() {
     } catch (err) {
       setActionError(err.message);
     }
+  }
 
-    function handleFlammeViewed(messageId) {
-      setThreadState((prev) => ({
-        ...prev,
-        messages: prev.messages.map((message) =>
-          message.id === messageId ? { ...message, flammeViewed: true } : message,
-        ),
-      }));
-    }
+  function handleFlammeViewed(messageId) {
+    setThreadState((prev) => ({
+      ...prev,
+      messages: prev.messages.map((message) =>
+        message.id === messageId ? { ...message, flammeViewed: true } : message,
+      ),
+    }));
   }
 
   async function handleSend(e) {
