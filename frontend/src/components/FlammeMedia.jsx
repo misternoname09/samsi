@@ -58,7 +58,7 @@ export default function FlammeMedia({ message, fichier, onViewed }) {
         type="button"
         onClick={handleOpen}
         disabled={opening}
-        className="inline-flex items-center gap-2 rounded-xl border border-orange-300 bg-gradient-to-r from-orange-50 to-rose-50 px-3 py-2 text-xs font-semibold text-orange-800 shadow-xs transition hover:border-orange-400 hover:from-orange-100 hover:to-rose-100 disabled:opacity-60 dark:border-orange-800 dark:from-orange-950/50 dark:to-rose-950/50 dark:text-orange-200"
+        className="inline-flex items-center gap-2 rounded-xl border border-orange-300 bg-linear-to-r from-orange-50 to-rose-50 px-3 py-2 text-xs font-semibold text-orange-800 shadow-xs transition hover:border-orange-400 hover:from-orange-100 hover:to-rose-100 disabled:opacity-60 dark:border-orange-800 dark:from-orange-950/50 dark:to-rose-950/50 dark:text-orange-200"
       >
         <Flame className={`h-4 w-4 ${opening ? 'animate-pulse' : ''}`} />
         {opening ? 'Ouverture…' : video ? 'Ouvrir la vidéo flamme' : 'Ouvrir la flamme'}
