@@ -73,59 +73,60 @@ export function validateFileClient(file) {
     return 'Le fichier dépasse la taille maximale autorisée de 20 Mo.';
   }
 
-  function getVideoDuration(file) {
-    return new Promise((resolve, reject) => {
-      const video = document.createElement('video');
-      const url = URL.createObjectURL(file);
-      video.preload = 'metadata';
-      video.onloadedmetadata = () => {
-        const duration = video.duration;
-        URL.revokeObjectURL(url);
-        if (!Number.isFinite(duration)) {
-          reject(new Error('Impossible de lire la durée de cette vidéo.'));
-        } else {
-          resolve(duration);
-        }
-      };
-      video.onerror = () => {
-        URL.revokeObjectURL(url);
-        reject(new Error('Cette vidéo est illisible.'));
-      };
-      video.src = url;
-    });
-  }
-
-  export async function validateFlammeClient(file) {
-    if (!file) return 'Veuillez sélectionner une image ou une vidéo.';
-    if (file.size === 0) return 'Le fichier est vide.';
-    if (file.size > MAX_FILE_SIZE_BYTES) {
-      return 'La flamme dépasse la taille maximale autorisée de 20 Mo.';
-    }
-
-    const dot = file.name.lastIndexOf('.');
-    const ext = dot !== -1 ? file.name.slice(dot).toLowerCase() : '';
-    if (!FLAMME_EXT_SET.has(ext)) {
-      return 'Type de flamme non autorisé. Formats acceptés : images PNG/JPG/GIF/WebP et vidéos MP4/WebM.';
-    }
-
-    if (isVideoFile(file.type, file.name)) {
-      try {
-        const duration = await getVideoDuration(file);
-        if (duration > MAX_FLAMME_VIDEO_SECONDS) {
-          return `La vidéo doit durer au maximum ${MAX_FLAMME_VIDEO_SECONDS} secondes.`;
-        }
-      } catch (err) {
-        return err.message;
-      }
-    }
-
-    return null;
-  }
   const dot = file.name.lastIndexOf('.');
   const ext = dot !== -1 ? file.name.slice(dot).toLowerCase() : '';
   if (!ALLOWED_EXT_SET.has(ext)) {
     return 'Type de fichier non autorisé. Formats acceptés : PDF, Word (.doc, .docx), PowerPoint (.ppt, .pptx) et images (PNG, JPG, GIF, WebP).';
   }
+  return null;
+}
+
+function getVideoDuration(file) {
+  return new Promise((resolve, reject) => {
+    const video = document.createElement('video');
+    const url = URL.createObjectURL(file);
+    video.preload = 'metadata';
+    video.onloadedmetadata = () => {
+      const duration = video.duration;
+      URL.revokeObjectURL(url);
+      if (!Number.isFinite(duration)) {
+        reject(new Error('Impossible de lire la durée de cette vidéo.'));
+      } else {
+        resolve(duration);
+      }
+    };
+    video.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error('Cette vidéo est illisible.'));
+    };
+    video.src = url;
+  });
+}
+
+export async function validateFlammeClient(file) {
+  if (!file) return 'Veuillez sélectionner une image ou une vidéo.';
+  if (file.size === 0) return 'Le fichier est vide.';
+  if (file.size > MAX_FILE_SIZE_BYTES) {
+    return 'La flamme dépasse la taille maximale autorisée de 20 Mo.';
+  }
+
+  const dot = file.name.lastIndexOf('.');
+  const ext = dot !== -1 ? file.name.slice(dot).toLowerCase() : '';
+  if (!FLAMME_EXT_SET.has(ext)) {
+    return 'Type de flamme non autorisé. Formats acceptés : images PNG/JPG/GIF/WebP et vidéos MP4/WebM.';
+  }
+
+  if (isVideoFile(file.type, file.name)) {
+    try {
+      const duration = await getVideoDuration(file);
+      if (duration > MAX_FLAMME_VIDEO_SECONDS) {
+        return `La vidéo doit durer au maximum ${MAX_FLAMME_VIDEO_SECONDS} secondes.`;
+      }
+    } catch (err) {
+      return err.message;
+    }
+  }
+
   return null;
 }
 
