@@ -26,7 +26,16 @@ const upload = multer({
 const FICHIER_INCLUDE = {
   auteur: { select: { id: true, nom: true, role: true } },
   salon: { select: { id: true, nom: true, type: true, classeId: true } },
-  message: { select: { id: true, anonyme: true, auteurId: true, destinataireId: true } },
+  message: {
+    select: {
+      id: true,
+      anonyme: true,
+      auteurId: true,
+      destinataireId: true,
+      flamme: true,
+      flammeExpiresAt: true,
+    },
+  },
 };
 
 function serializeFichier(fichier, viewer) {
@@ -46,6 +55,7 @@ function serializeFichier(fichier, viewer) {
       : null,
     messageId: fichier.messageId ?? null,
     anonyme,
+    flamme: Boolean(fichier.message?.flamme),
     auteurMasque,
     estMoi,
     auteurId: auteurMasque ? null : fichier.auteurId,
@@ -91,7 +101,9 @@ router.get('/', async (req, res) => {
   });
 
   res.json({
-    fichiers: fichiers.map((f) => serializeFichier(f, req.user)),
+    fichiers: fichiers
+      .filter((f) => !f.message?.flamme)
+      .map((f) => serializeFichier(f, req.user)),
   });
 });
 
@@ -101,7 +113,12 @@ router.get('/', async (req, res) => {
  */
 router.post('/salon/:salonId', preCheckSalonAccess, upload.single('fichier'), async (req, res) => {
   const salonId = req.params.salonId;
-  const { safeName, extension, mimeType } = validateUploadedFile(req.file, config.storage.maxFileSize);
+  const isFlamme = req.body?.flamme === 'true' || req.body?.flamme === true;
+  const { safeName, extension, mimeType } = validateUploadedFile(
+    req.file,
+    config.storage.maxFileSize,
+    { flamme: isFlamme },
+  );
 
   const rawTexte = typeof req.body?.texte === 'string' ? req.body.texte.trim() : '';
   if (rawTexte.length > 4000) {
@@ -125,6 +142,8 @@ router.post('/salon/:salonId', preCheckSalonAccess, upload.single('fichier'), as
           salonId,
           texte: rawTexte || `Fichier partagé : ${safeName}`,
           anonyme,
+          flamme: isFlamme,
+          flammeExpiresAt: isFlamme ? new Date(Date.now() + 24 * 60 * 60 * 1000) : null,
         },
       });
 
@@ -186,7 +205,12 @@ router.post('/salon/:salonId', preCheckSalonAccess, upload.single('fichier'), as
  */
 router.post('/mp/:peerId', preCheckPeerAccess, upload.single('fichier'), async (req, res) => {
   const peerId = req.params.peerId;
-  const { safeName, extension, mimeType } = validateUploadedFile(req.file, config.storage.maxFileSize);
+  const isFlamme = req.body?.flamme === 'true' || req.body?.flamme === true;
+  const { safeName, extension, mimeType } = validateUploadedFile(
+    req.file,
+    config.storage.maxFileSize,
+    { flamme: isFlamme },
+  );
 
   const rawTexte = typeof req.body?.texte === 'string' ? req.body.texte.trim() : '';
   if (rawTexte.length > 4000) {
@@ -229,6 +253,8 @@ router.post('/mp/:peerId', preCheckPeerAccess, upload.single('fichier'), async (
           parentId,
           anonyme: false,
           luAt: null,
+          flamme: isFlamme,
+          flammeExpiresAt: isFlamme ? new Date(Date.now() + 24 * 60 * 60 * 1000) : null,
         },
       });
 
@@ -282,12 +308,42 @@ router.get('/:fichierId/download', async (req, res) => {
     where: { id: req.params.fichierId },
     include: {
       salon: { select: { classeId: true } },
-      message: { select: { auteurId: true, destinataireId: true } },
+      message: {
+        select: {
+          auteurId: true,
+          destinataireId: true,
+          flamme: true,
+          flammeExpiresAt: true,
+        },
+      },
     },
   });
 
   if (!fichier) {
     throw AppError.notFound('Fichier introuvable.');
+  }
+
+  if (fichier.message?.flamme) {
+    if (
+      !fichier.message.flammeExpiresAt ||
+      fichier.message.flammeExpiresAt.getTime() <= Date.now()
+    ) {
+      throw new AppError(410, 'Cette flamme a expiré.');
+    }
+
+    try {
+      await prisma.flammeView.create({
+        data: {
+          messageId: fichier.messageId,
+          userId: req.user.id,
+        },
+      });
+    } catch (err) {
+      if (err?.code === 'P2002') {
+        throw new AppError(410, 'Cette flamme a déjà été ouverte.');
+      }
+      throw err;
+    }
   }
 
   if (fichier.salonId) {
@@ -308,13 +364,18 @@ router.get('/:fichierId/download', async (req, res) => {
 
   const asciiFallback = fichier.nom.replace(/[^\x20-\x7E]/g, '_').replace(/["\\]/g, '_');
   const utf8Encoded = encodeURIComponent(fichier.nom);
-  const canInline = req.query.inline === '1' && fichier.type.startsWith('image/');
+  const canInline =
+    req.query.inline === '1' &&
+    (fichier.type.startsWith('image/') || fichier.type.startsWith('video/'));
   const disposition = canInline ? 'inline' : 'attachment';
 
   res.setHeader('Content-Type', fichier.type);
   res.setHeader('Content-Length', String(fichier.taille));
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('Cache-Control', 'private, max-age=300');
+  res.setHeader(
+    'Cache-Control',
+    fichier.message?.flamme ? 'private, no-store' : 'private, max-age=300',
+  );
   res.setHeader(
     'Content-Disposition',
     `${disposition}; filename="${asciiFallback}"; filename*=UTF-8''${utf8Encoded}`,

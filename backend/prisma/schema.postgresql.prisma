@@ -36,6 +36,7 @@ model User {
   classe          Classe        @relation(fields: [classeId], references: [id], onDelete: Cascade)
   messagesEnvoyes Message[]     @relation("MessagesEnvoyes")
   messagesRecus   Message[]     @relation("MessagesRecus")
+  flammeViews     FlammeView[]
   reactions       Reaction[]
   fichiers        Fichier[]
   evenements      Evenement[]
@@ -81,10 +82,29 @@ model Message {
   reponses     Message[]  @relation("MessageReponses")
   fichiers     Fichier[]
   reactions    Reaction[]
+  flammeViews  FlammeView[]
+
+  /// Une flamme est un média éphémère visible une fois par utilisateur.
+  flamme            Boolean   @default(false)
+  flammeExpiresAt   DateTime?
 
   @@index([salonId, createdAt])
   @@index([auteurId, destinataireId, createdAt])
   @@index([destinataireId, luAt])
+}
+
+model FlammeView {
+  id        String   @id @default(cuid())
+  messageId String
+  userId    String
+  viewedAt  DateTime @default(now())
+
+  message Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([messageId, userId])
+  @@index([messageId])
+  @@index([userId])
 }
 
 model Reaction {

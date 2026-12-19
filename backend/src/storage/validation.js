@@ -28,6 +28,20 @@ function isWebp(buffer) {
   );
 }
 
+function isMp4(buffer) {
+  return buffer.length >= 12 && buffer.subarray(4, 8).toString('ascii') === 'ftyp';
+}
+
+function isWebm(buffer) {
+  return (
+    buffer.length >= 4 &&
+    buffer[0] === 0x1a &&
+    buffer[1] === 0x45 &&
+    buffer[2] === 0xdf &&
+    buffer[3] === 0xa3
+  );
+}
+
 function isGif(buffer) {
   if (buffer.length < 6) return false;
   const header = buffer.subarray(0, 6).toString('ascii');
@@ -96,10 +110,23 @@ export const ALLOWED_FILE_TYPES = Object.freeze({
     canonicalMime: 'image/webp',
     checkSignature: isWebp,
   },
+  '.mp4': {
+    mimes: ['video/mp4'],
+    canonicalMime: 'video/mp4',
+    checkSignature: isMp4,
+  },
+  '.webm': {
+    mimes: ['video/webm'],
+    canonicalMime: 'video/webm',
+    checkSignature: isWebm,
+  },
 });
 
 export const ALLOWED_TYPES_MESSAGE =
   'Type de fichier non autorisé. Formats acceptés : PDF, Word (.doc, .docx), PowerPoint (.ppt, .pptx) et images (PNG, JPG, GIF, WebP).';
+
+export const ALLOWED_FLAMME_TYPES_MESSAGE =
+  'Type de flamme non autorisé. Formats acceptés : images (PNG, JPG, GIF, WebP) et vidéos courtes (MP4, WebM).';
 
 /**
  * Assainit un nom de fichier fourni par le client :
@@ -139,7 +166,7 @@ export function sanitizeFilename(rawName) {
  * Valide un fichier uploadé (présence, taille, extension, type MIME et signature binaire).
  * Renvoie `{ safeName, extension, mimeType }`.
  */
-export function validateUploadedFile(file, maxFileSizeBytes) {
+export function validateUploadedFile(file, maxFileSizeBytes, options = {}) {
   if (!file || !file.buffer) {
     throw AppError.badRequest('Aucun fichier reçu.');
   }
@@ -158,12 +185,20 @@ export function validateUploadedFile(file, maxFileSizeBytes) {
   const rule = ALLOWED_FILE_TYPES[extension];
 
   if (!rule) {
+    throw AppError.badRequest(options.flamme ? ALLOWED_FLAMME_TYPES_MESSAGE : ALLOWED_TYPES_MESSAGE);
+  }
+
+  if (options.flamme && !rule.canonicalMime.startsWith('image/') && !rule.canonicalMime.startsWith('video/')) {
+    throw AppError.badRequest(ALLOWED_FLAMME_TYPES_MESSAGE);
+  }
+
+  if (!options.flamme && rule.canonicalMime.startsWith('video/')) {
     throw AppError.badRequest(ALLOWED_TYPES_MESSAGE);
   }
 
   const declaredMime = String(file.mimetype ?? '').toLowerCase();
   if (!rule.mimes.includes(declaredMime)) {
-    throw AppError.badRequest(ALLOWED_TYPES_MESSAGE);
+    throw AppError.badRequest(options.flamme ? ALLOWED_FLAMME_TYPES_MESSAGE : ALLOWED_TYPES_MESSAGE);
   }
 
   if (!rule.checkSignature(file.buffer)) {

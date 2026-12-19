@@ -73,6 +73,11 @@ export function serializeMessage(message, viewer) {
   const isAdmin = viewer?.role === ROLES.ADMIN;
   const estMoi = viewer?.id ? message.auteurId === viewer.id : false;
   const auteurMasque = Boolean(message.anonyme && !isAdmin);
+  const flammeViewed = Boolean(
+    message.flamme &&
+      viewer?.id &&
+      message.flammeViews?.some((view) => view.userId === viewer.id),
+  );
 
   return {
     id: message.id,
@@ -101,6 +106,9 @@ export function serializeMessage(message, viewer) {
       createdAt: f.createdAt,
     })),
     reactions: serializeReactions(message.reactions ?? [], viewer),
+    flamme: Boolean(message.flamme),
+    flammeExpiresAt: message.flammeExpiresAt ?? null,
+    flammeViewed,
     luAt: message.luAt ?? null,
     createdAt: message.createdAt,
   };

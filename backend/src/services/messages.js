@@ -27,6 +27,9 @@ export const MESSAGE_INCLUDE = {
   fichiers: {
     select: { id: true, nom: true, taille: true, type: true, createdAt: true },
   },
+  flammeViews: {
+    select: { userId: true, viewedAt: true },
+  },
   reactions: {
     include: { user: { select: { id: true, nom: true } } },
     orderBy: { createdAt: 'asc' },
